@@ -90,6 +90,25 @@ class FestenaoServerApp extends TkAppCmsServerAppBase {
     }
   }
 
+  /// The commands of [TkAppCmsServerAppBase], its `cron` declared as one
+  /// that writes ([onCronCommand] purges).
+  @override
+  List<ApiCommandDef> get commandDefs => [
+    for (var def in super.commandDefs)
+      if (def.name == commandCron)
+        ApiCommandDef(
+          name: commandCron,
+          description:
+              'The scheduled job, reached by any caller: purges the projects '
+              'of the server app deleted more than a day ago and the old '
+              'project invites, then the app users when it has a purge '
+              'policy; an empty result.',
+          newResult: ApiEmpty.new,
+        )
+      else
+        def,
+  ];
+
   @override
   Future<ApiResult> onCronCommand(ApiRequest apiRequest) async {
     var db = FestenaoFirestoreDatabase(

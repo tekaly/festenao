@@ -116,6 +116,29 @@ void main() {
       expect(await isAdminOfApp('created_app', 'app_admin'), isTrue);
     });
 
+    test('the create is declared for an app admin', () {
+      /// The access of the create command and of its alias.
+      List<ApiCommandAccess?> createAccess(FfApp ffApp) {
+        var defs = {for (var def in ffApp.commandDefs) def.name: def};
+        return [
+          defs[festenaoEntityCreateCommand(tkCmsFsAppCollectionInfo.id)]
+              ?.access,
+          defs['${tkCmsFsAppCollectionInfo.id}-$festenaoCreateEntityCommand']
+              ?.access,
+        ];
+      }
+
+      expect(createAccess(newFfApp()), [
+        ApiCommandAccess.appAdmin,
+        ApiCommandAccess.appAdmin,
+      ]);
+      // Any signed in user in the emulator.
+      expect(createAccess(newFfApp(firestoreDocApi: true)), [
+        ApiCommandAccess.user,
+        ApiCommandAccess.user,
+      ]);
+    });
+
     test('the emulator bootstraps the first app admin', () async {
       var ffApp = newFfApp(firestoreDocApi: true);
       await ffApp.onCommand(createAppRequest('first_admin', 'emulator_app'));

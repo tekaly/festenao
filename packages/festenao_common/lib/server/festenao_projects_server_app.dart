@@ -109,6 +109,16 @@ class FestenaoProjectsServerApp extends FestenaoServerApp {
     ...moduleApiHandlers,
   ];
 
+  /// The commands of [FestenaoServerApp], then those of [apiHandlers] that
+  /// declare theirs ([ApiCommandCatalogProvider]), in their order.
+  @override
+  List<ApiCommandDef> get commandDefs => [
+    ...super.commandDefs,
+    for (var handler in apiHandlers)
+      if (handler case ApiCommandCatalogProvider provider)
+        ...provider.commandDefs,
+  ];
+
   @override
   Future<ApiResult> onCommand(ApiRequest apiRequest) async {
     await appStatusHandler?.requireAvailable(apiRequest);

@@ -44,7 +44,8 @@ class FestenaoObjectStorageHandlerOptions {
 }
 
 /// Handler for Festenao object storage commands.
-class FestenaoObjectStorageHandler implements FestenaoApiHandler {
+class FestenaoObjectStorageHandler
+    implements FestenaoApiHandler, ApiCommandCatalogProvider {
   /// Options for the handler.
   final FestenaoObjectStorageHandlerOptions options;
 
@@ -61,6 +62,82 @@ class FestenaoObjectStorageHandler implements FestenaoApiHandler {
 
   /// Creates a new [FestenaoObjectStorageHandler] with the given [options].
   FestenaoObjectStorageHandler({required this.options});
+
+  /// The commands it serves: for a signed in user the ones of
+  /// [FestenaoObjectStorageHandlerOptions.authenticatedCommands], for anyone
+  /// the others; upload and delete are left out in
+  /// [FestenaoObjectStorageHandlerOptions.readOnly] (always refused).
+  @override
+  List<ApiCommandDef> get commandDefs {
+    // The nested item of the results needs its builder.
+    initGdriveApiBuilders();
+    ApiCommandDef def(
+      String name,
+      String description, {
+      bool readOnly = false,
+      required CvModel Function() newQuery,
+      required CvModel Function() newResult,
+    }) => ApiCommandDef(
+      name: name,
+      description: description,
+      access: options.authenticatedCommands.contains(name)
+          ? ApiCommandAccess.user
+          : ApiCommandAccess.public,
+      readOnly: readOnly,
+      newQuery: newQuery,
+      newResult: newResult,
+    );
+    return [
+      def(
+        GdriveApiService.listCommand,
+        'Lists the items at path in the object storage, maxResults of them '
+        'from pageToken; answers the token of the next page.',
+        readOnly: true,
+        newQuery: GdriveApiListQuery.new,
+        newResult: GdriveApiListResult.new,
+      ),
+      def(
+        GdriveApiService.getItemCommand,
+        'Answers the item at path: its name, size, mime type, whether it is '
+        'a folder and when it was modified.',
+        readOnly: true,
+        newQuery: GdriveApiGetItemQuery.new,
+        newResult: GdriveApiGetItemResult.new,
+      ),
+      if (!options.readOnly)
+        def(
+          GdriveApiService.uploadCommand,
+          'Uploads content (base64) as name at path, of mimeType (binary by '
+          'default); answers the item created.',
+          newQuery: GdriveApiUploadQuery.new,
+          newResult: GdriveApiUploadResult.new,
+        ),
+      def(
+        GdriveApiService.downloadCommand,
+        'Answers the content at path (base64): the whole file, or the part '
+        'of size bytes from start; more than the download size of the server '
+        'is refused.',
+        readOnly: true,
+        newQuery: GdriveApiDownloadQuery.new,
+        newResult: GdriveApiDownloadResult.new,
+      ),
+      if (!options.readOnly)
+        def(
+          GdriveApiService.deleteCommand,
+          'Deletes the item at path.',
+          newQuery: GdriveApiDeleteQuery.new,
+          newResult: GdriveApiDeleteResult.new,
+        ),
+      def(
+        GdriveApiService.getDownloadUrlCommand,
+        'Answers a url downloading the item at path (the api\'s own stream '
+        'url when the server has one, the storage\'s otherwise).',
+        readOnly: true,
+        newQuery: GdriveApiGetDownloadUrlQuery.new,
+        newResult: GdriveApiGetDownloadUrlResult.new,
+      ),
+    ];
+  }
 
   /// Handles the command if it's an object storage command, otherwise returns null.
   @override

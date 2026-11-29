@@ -60,7 +60,8 @@ class QuizzServerHandlerOptions {
 /// count: the client correct flags and winning count are not trusted).
 ///
 /// Sending the same result twice returns the same player id.
-class QuizzServerHandler implements FestenaoApiHandler {
+class QuizzServerHandler
+    implements FestenaoApiHandler, ApiCommandCatalogProvider {
   /// The options.
   final QuizzServerHandlerOptions options;
 
@@ -72,6 +73,20 @@ class QuizzServerHandler implements FestenaoApiHandler {
 
   /// The firestore.
   Firestore get firestore => options.firestore;
+
+  /// Its command, [apiCommandQuizzSendResult], open to anyone (no user).
+  @override
+  List<ApiCommandDef> get commandDefs => [
+    ApiCommandDef(
+      name: apiCommandQuizzSendResult,
+      description:
+          'Saves the result of a quiz player (their answers), scored on the '
+          'server from the stored quiz (a gd quiz player may win a goodie); '
+          'the same result sent again answers the same playerId.',
+      newQuery: ApiQuizzSendResultQuery.new,
+      newResult: ApiQuizzSendResultResult.new,
+    ),
+  ];
 
   /// True if [command] is a quizz command.
   static bool isQuizzCommand(String command) => command.startsWith('quizz/');

@@ -14,7 +14,8 @@ class FestenaoFirestoreHandlerOptions {
 }
 
 /// Handler for raw Firestore document get/set/delete commands.
-class FestenaoFirestoreHandler implements FestenaoApiHandler {
+class FestenaoFirestoreHandler
+    implements FestenaoApiHandler, ApiCommandCatalogProvider {
   /// Options for the handler.
   final FestenaoFirestoreHandlerOptions options;
 
@@ -24,6 +25,37 @@ class FestenaoFirestoreHandler implements FestenaoApiHandler {
   FestenaoFirestoreHandler({required this.options}) {
     initFirestoreDocApiBuilders();
   }
+
+  /// Its three commands, open to anyone: no check at all (test servers
+  /// only).
+  @override
+  List<ApiCommandDef> get commandDefs => [
+    ApiCommandDef(
+      name: FirestoreDocApiService.getCommand,
+      description:
+          'Reads the document at path with the server rights: whether it '
+          'exists and its data (json). No check at all: test servers only.',
+      readOnly: true,
+      newQuery: FirestoreDocGetQuery.new,
+      newResult: FirestoreDocGetResult.new,
+    ),
+    ApiCommandDef(
+      name: FirestoreDocApiService.setCommand,
+      description:
+          'Writes data (json) as the document at path with the server '
+          'rights. No check at all: test servers only.',
+      newQuery: FirestoreDocSetQuery.new,
+      newResult: FirestoreDocSetResult.new,
+    ),
+    ApiCommandDef(
+      name: FirestoreDocApiService.deleteCommand,
+      description:
+          'Deletes the document at path with the server rights. No check at '
+          'all: test servers only.',
+      newQuery: FirestoreDocDeleteQuery.new,
+      newResult: FirestoreDocDeleteResult.new,
+    ),
+  ];
 
   /// Handles the command if it's a firestore doc command, otherwise returns null.
   @override

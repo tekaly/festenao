@@ -61,6 +61,12 @@ class _FfAppEntityHandler extends FestenaoEntityHandler<TkCmsFsApp> {
   }) : _app = app,
        super(app: app);
 
+  /// An app admin, as [onCreateCommand] checks ([anyCreator]: any signed in
+  /// user).
+  @override
+  ApiCommandAccess get createAccess =>
+      anyCreator ? ApiCommandAccess.user : ApiCommandAccess.appAdmin;
+
   @override
   Future<FsCmsEntityCreateApiResult> onCreateCommand(
     ApiRequest apiRequest,

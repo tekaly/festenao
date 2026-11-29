@@ -23,7 +23,8 @@ import 'package:tkcms_common/tkcms_server.dart';
 /// it first in its `onCommand` (the festenao projects server app does once
 /// its `userPlanHandler` is set). It costs one read per command of a signed
 /// in user.
-class FestenaoUserPlanHandler implements FestenaoApiHandler {
+class FestenaoUserPlanHandler
+    implements FestenaoApiHandler, ApiCommandCatalogProvider {
   /// The apps whose plans it serves (`app/<app>`): a request names its app
   /// (the api service's), the first one when it names none.
   final List<String> apps;
@@ -47,6 +48,63 @@ class FestenaoUserPlanHandler implements FestenaoApiHandler {
   }) : assert(apps.isNotEmpty) {
     initFestenaoUserPlanApiBuilders();
   }
+
+  /// The commands it serves, for each app of [apps] (a request naming
+  /// another app is refused): get and set, and the slug commands with a
+  /// [database] only (they answer `unimplemented` without it).
+  @override
+  List<ApiCommandDef> get commandDefs => [
+    for (var app in apps) ...[
+      ApiCommandDef(
+        name: festenaoUserPlanGetCommand,
+        description:
+            'Answers the plan of the signed in user in the app of the request '
+            '(of userId, for an app admin): create limits, blocked, the site '
+            'plan in effect and how many projects have a public address.',
+        access: ApiCommandAccess.user,
+        readOnly: true,
+        newQuery: FestenaoUserPlanGetApiQuery.new,
+        newResult: FestenaoUserPlanApiResult.new,
+        app: app,
+      ),
+      ApiCommandDef(
+        name: festenaoUserPlanSetCommand,
+        description:
+            'Changes the plan of userId in the app of the request, the '
+            'fields set in the query only (create limits, blocked, slug '
+            'limit, granted, paid until, ads): an app admin; answers the '
+            'plan.',
+        access: ApiCommandAccess.appAdmin,
+        newQuery: FestenaoUserPlanSetApiQuery.new,
+        newResult: FestenaoUserPlanApiResult.new,
+        app: app,
+      ),
+      if (database != null) ...[
+        ApiCommandDef(
+          name: festenaoUserPlanClaimProjectSlugCommand,
+          description:
+              'Gives the project projectId the public address slug, counted '
+              'once in the slug limit of the signed in user, an admin of the '
+              'project; answers their plan.',
+          access: ApiCommandAccess.entity,
+          newQuery: FestenaoUserPlanProjectSlugApiQuery.new,
+          newResult: FestenaoUserPlanApiResult.new,
+          app: app,
+        ),
+        ApiCommandDef(
+          name: festenaoUserPlanReleaseProjectSlugCommand,
+          description:
+              'Takes back the public addresses of the project projectId, '
+              'freeing its place in the slug limit of the user holding it: an '
+              'admin of the project; answers their plan.',
+          access: ApiCommandAccess.entity,
+          newQuery: FestenaoUserPlanProjectSlugApiQuery.new,
+          newResult: FestenaoUserPlanApiResult.new,
+          app: app,
+        ),
+      ],
+    ],
+  ];
 
   late final _appDb = TkCmsFirestoreDatabaseServiceEntityAccess<TkCmsFsApp>(
     entityCollectionInfo: tkCmsFsAppCollectionInfo,

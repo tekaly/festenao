@@ -71,8 +71,10 @@ class FestenaoEntityHandlerOptions {
 const festenaoPrivilegedAccessRoles = [roleSuperAdmin];
 
 /// Entity handler for Festenao entities.
+///
+/// Declares its commands ([commandDefs]) for the api explorer catalog.
 class FestenaoEntityHandler<T extends TkCmsFsEntity>
-    implements FestenaoApiHandler {
+    implements FestenaoApiHandler, ApiCommandCatalogProvider {
   /// Options for the handler.
   final FestenaoEntityHandlerOptions options;
 
@@ -115,6 +117,250 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
     // The plans and the creators read with a create limit, whether a user
     // plan handler is set or not.
     initFestenaoUserPlanApiBuilders();
+  }
+
+  /// Who may create an entity, as [commandDefs] declares
+  /// [festenaoEntityCreateCommand] and its compat alias: any signed in user
+  /// here ([ApiCommandAccess.user]), the checks of [onCreateCommand].
+  ///
+  /// A subclass whose [onCreateCommand] checks more (an app admin only:
+  /// [ApiCommandAccess.appAdmin]) overrides it.
+  ApiCommandAccess get createAccess => ApiCommandAccess.user;
+
+  /// The commands it serves, named from its entity type
+  /// (`entity/<type>/...`) and limited to its [appId] (any app when null):
+  /// the entity commands ([festenaoEntityGetCreateLimitCommand] only with a
+  /// [FestenaoEntityHandlerOptions.createLimit]), then the compat aliases
+  /// (`<type>-<command>`, same handler and checks, `aliasOf` the command).
+  ///
+  /// The access of each is the one of the checks of this class: a subclass
+  /// that changes a command's checks declares it again (the create one
+  /// through [createAccess], any other by overriding this getter).
+  @override
+  List<ApiCommandDef> get commandDefs {
+    var type = _entityType;
+    var hasCreateLimit = options.createLimit != null;
+    ApiCommandDef def(
+      String name,
+      String description, {
+      required ApiCommandAccess access,
+      bool readOnly = false,
+      required CvModel Function() newQuery,
+      required CvModel Function() newResult,
+    }) => ApiCommandDef(
+      name: name,
+      description: description,
+      access: access,
+      readOnly: readOnly,
+      newQuery: newQuery,
+      newResult: newResult,
+      app: appId,
+    );
+    const user = ApiCommandAccess.user;
+    const entity = ApiCommandAccess.entity;
+    var defs = [
+      def(
+        festenaoEntityCreateCommand(type),
+        'Creates the $type entityId (a new id when not set) from data (its '
+        'fields), the signed in user its admin; answers its id, data and '
+        'path.'
+        '${hasCreateLimit ? ' Refused past the create limit of the user.' : ''}',
+        access: createAccess,
+        newQuery: FsCmsEntityCreateApiQuery<T>.new,
+        newResult: FsCmsEntityCreateApiResult<T>.new,
+      ),
+      def(
+        festenaoEntityDeleteCommand(type),
+        'Marks the $type entityId as deleted (the cron purges it later): an '
+        'admin of it or an app admin.',
+        access: entity,
+        newQuery: FsCmsEntityDeleteApiQuery<T>.new,
+        newResult: FsCmsEntityDeleteApiResult<T>.new,
+      ),
+      def(
+        festenaoEntityPurgeCommand(type),
+        'Removes the $type entityId for good, its accesses included, once '
+        'deleted (a live one is refused): an admin of it or an app admin.',
+        access: entity,
+        newQuery: FsCmsEntityPurgeApiQuery<T>.new,
+        newResult: FsCmsEntityPurgeApiResult<T>.new,
+      ),
+      def(
+        festenaoEntityJoinCommand(type),
+        'Sets the access of the signed in user to the $type entityId: within '
+        'the access they already have, any for an app admin, or when the app '
+        'accepts it; anyone else is given access through an invite.',
+        access: entity,
+        newQuery: FsCmsEntityJoinApiQuery<T>.new,
+        newResult: FsCmsEntityJoinApiResult<T>.new,
+      ),
+      def(
+        festenaoEntityLeaveCommand(type),
+        'Removes the access of the signed in user to the $type entityId.',
+        access: user,
+        newQuery: FsCmsEntityLeaveApiQuery<T>.new,
+        newResult: FsCmsEntityLeaveApiResult<T>.new,
+      ),
+      def(
+        festenaoEntityCreateInviteCommand(type),
+        'Creates an invite to the $type entityId granting the access of the '
+        'query (at most the inviter\'s own), reserved to email when set; '
+        'answers its inviteId.',
+        access: entity,
+        newQuery: FsCmsEntityCreateInviteApiQuery<T>.new,
+        newResult: FsCmsEntityCreateInviteApiResult<T>.new,
+      ),
+      def(
+        festenaoEntityAcceptInviteCommand(type),
+        'Accepts the invite inviteId of the $type entityId: the signed in '
+        'user gets its access (an invite reserved to an email: the account '
+        'with that email only).',
+        access: user,
+        newQuery: FsCmsEntityAcceptInviteApiQuery<T>.new,
+        newResult: FsCmsEntityAcceptInviteApiResult<T>.new,
+      ),
+      def(
+        festenaoEntityDeleteInviteCommand(type),
+        'Deletes the invite inviteId of the $type entityId: an admin of it or '
+        'an app admin.',
+        access: entity,
+        newQuery: FsCmsEntityDeleteInviteApiQuery<T>.new,
+        newResult: FsCmsEntityDeleteInviteApiResult<T>.new,
+      ),
+      def(
+        festenaoEntitySetPublicCommand(type),
+        'Makes the $type entityId readable by anyone (public true) or private '
+        'again: an admin of it only (no app admin bypass), plus the condition '
+        'of the app when it has one.',
+        access: entity,
+        newQuery: FsCmsEntitySetPublicApiQuery<T>.new,
+        newResult: FsCmsEntitySetPublicApiResult<T>.new,
+      ),
+      def(
+        festenaoEntityCreateEmailInviteCommand(type),
+        'Creates (or updates) an invite to the $type entityId addressed to '
+        'email, granting the access of the query: an admin of it or an app '
+        'admin; its mail goes when the server has a mailer (mailSent).',
+        access: entity,
+        newQuery: FsCmsEntityCreateEmailInviteApiQuery<T>.new,
+        newResult: FsCmsEntityCreateEmailInviteApiResult<T>.new,
+      ),
+      def(
+        festenaoEntityListEmailInvitesCommand(type),
+        'Lists the email invites of the $type entityId, most recent first, '
+        'of the given status only when set: an admin of it or an app admin.',
+        access: entity,
+        readOnly: true,
+        newQuery: FsCmsEntityListEmailInvitesApiQuery<T>.new,
+        newResult: FsCmsEntityListEmailInvitesApiResult<T>.new,
+      ),
+      def(
+        festenaoEntityDeleteEmailInviteCommand(type),
+        'Revokes the email invite inviteId of the $type entityId, whatever '
+        'its status: an admin of it or an app admin.',
+        access: entity,
+        newQuery: FsCmsEntityDeleteEmailInviteApiQuery<T>.new,
+        newResult: FsCmsEntityDeleteEmailInviteApiResult<T>.new,
+      ),
+      def(
+        festenaoEntityCheckEmailInvitesCommand(type),
+        'Lists the pending email invites addressed to the verified email of '
+        'the signed in user (of entityId only when set); none while the email '
+        'is not verified.',
+        access: user,
+        readOnly: true,
+        newQuery: FsCmsEntityCheckEmailInvitesApiQuery<T>.new,
+        newResult: FsCmsEntityCheckEmailInvitesApiResult<T>.new,
+      ),
+      def(
+        festenaoEntityAcceptEmailInviteCommand(type),
+        'Accepts the pending email invite inviteId of the $type entityId '
+        'addressed to the verified email of the signed in user: its access '
+        'is merged into theirs.',
+        access: user,
+        newQuery: FsCmsEntityAcceptEmailInviteApiQuery<T>.new,
+        newResult: FsCmsEntityAcceptEmailInviteApiResult<T>.new,
+      ),
+      def(
+        festenaoEntityDiscardEmailInviteCommand(type),
+        'Discards the pending email invite inviteId of the $type entityId '
+        'addressed to the verified email of the signed in user: no access is '
+        'granted.',
+        access: user,
+        newQuery: FsCmsEntityDiscardEmailInviteApiQuery<T>.new,
+        newResult: FsCmsEntityDiscardEmailInviteApiResult<T>.new,
+      ),
+      def(
+        festenaoEntityGetUserInfoCommand(type),
+        'Answers the name, email and status of the account userId, to fill '
+        'an access being edited: any user for an app admin, the users with '
+        'an access to the $type entityId for an admin of it.',
+        access: entity,
+        readOnly: true,
+        newQuery: FsCmsEntityGetUserInfoApiQuery<T>.new,
+        newResult: FsCmsEntityGetUserInfoApiResult<T>.new,
+      ),
+      def(
+        festenaoEntitySetUserAccessCommand(type),
+        'Gives the user userId (or the account of email) the access of the '
+        'query to the $type entityId right away, no read access removing it: '
+        'an admin of it or an app admin, never for their own access.',
+        access: entity,
+        newQuery: FsCmsEntitySetUserAccessApiQuery<T>.new,
+        newResult: FsCmsEntitySetUserAccessApiResult<T>.new,
+      ),
+      if (hasCreateLimit)
+        def(
+          festenaoEntityGetCreateLimitCommand(type),
+          'Answers how many ${type}s the signed in user (or userId, for an '
+          'app admin) may create and has created through the api, not '
+          'deleted.',
+          access: user,
+          readOnly: true,
+          newQuery: FsCmsEntityGetCreateLimitApiQuery<T>.new,
+          newResult: FsCmsEntityGetCreateLimitApiResult<T>.new,
+        ),
+    ];
+    // The compat commands of onCommandOrNull and the command each aliases.
+    var prefix = _collectionIdPrefix;
+    var aliases = <String, String>{
+      '$prefix$festenaoCreateEntityCommand': festenaoEntityCreateCommand(type),
+      '$prefix$festenaoDeleteEntityCommand': festenaoEntityDeleteCommand(type),
+      '$prefix$festenaoPurgeEntityCommand': festenaoEntityPurgeCommand(type),
+      '$prefix$festenaoJoinEntityCommand': festenaoEntityJoinCommand(type),
+      '$prefix$festenaoLeaveEntityCommand': festenaoEntityLeaveCommand(type),
+      '$prefix$festenaoCreateInviteCommand': festenaoEntityCreateInviteCommand(
+        type,
+      ),
+      '${prefix}createEntityInvite': festenaoEntityCreateInviteCommand(type),
+      '$prefix$festenaoAcceptInviteCommand': festenaoEntityAcceptInviteCommand(
+        type,
+      ),
+      '${prefix}acceptEntityInvite': festenaoEntityAcceptInviteCommand(type),
+      '$prefix$festenaoDeleteInviteCommand': festenaoEntityDeleteInviteCommand(
+        type,
+      ),
+      '${prefix}deleteEntityInvite': festenaoEntityDeleteInviteCommand(type),
+      '$prefix$festenaoSetEntityPublicCommand': festenaoEntitySetPublicCommand(
+        type,
+      ),
+    };
+    var byName = {for (var def in defs) def.name: def};
+    return [
+      ...defs,
+      for (var MapEntry(key: alias, value: name) in aliases.entries)
+        if (byName[name] case var target?)
+          ApiCommandDef(
+            name: alias,
+            description: 'Compat alias of $name: ${target.description}',
+            access: target.access,
+            readOnly: target.readOnly,
+            newQuery: target.newQuery,
+            newResult: target.newResult,
+            app: appId,
+            aliasOf: name,
+          ),
+    ];
   }
 
   /// Handles the command if it's an entity command, otherwise returns null.
@@ -195,7 +441,8 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
     return null;
   }
 
-  /// Handles the create entity command.
+  /// Handles the create entity command, any signed in user; an override
+  /// checking more declares it in [createAccess].
   Future<FsCmsEntityCreateApiResult> onCreateCommand(
     ApiRequest apiRequest,
   ) async {
