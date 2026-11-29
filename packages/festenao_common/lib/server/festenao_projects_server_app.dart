@@ -81,6 +81,12 @@ class FestenaoProjectsServerApp extends FestenaoServerApp {
     return handler;
   }
 
+  /// The apps listed in the `info` answer: [app], then the app of each
+  /// [addAppProjectHandler] handler in order, each one once.
+  @override
+  List<String> get infoApps =>
+      {app, for (var handler in _appProjectHandlers) ?handler.appId}.toList();
+
   /// Quizz handler, the quizz data of a project living at
   /// `app/<app>/project/<projectId>/data/<dataId>`.
   late final quizzHandler = QuizzServerHandler(
