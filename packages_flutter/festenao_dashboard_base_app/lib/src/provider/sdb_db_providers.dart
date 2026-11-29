@@ -62,20 +62,52 @@ class SdbProjectsContentCache {
     dispose: (entry) => entry.value.dispose(),
   );
 
+  /// The contents being opened, while they are: one open at a time for a
+  /// `(projectId, dataId)`.
+  final _opening = <(String, String), Future<SdbProjectContent>>{};
+
   /// The content of `(projectId, dataId)` for the signed in user, once one
   /// is (it waits for a user who has the project).
   ///
   /// A content is the one of a user (their access, their partition): the
   /// contents of another user, signed in before on this device, are closed
   /// first, never returned.
+  ///
+  /// Asked again while it opens (two screens, a provider run again on a
+  /// sign in), the same content is returned once open: two contents of one
+  /// `(projectId, dataId)` would hold the same database file, the open of
+  /// one closing it under the other ("database is closed").
   Future<SdbProjectContent> content(String projectId, String dataId) async {
     var key = (projectId, dataId);
-    // Signed out, every content is closed.
-    if (globalTkCmsFbIdentityBloc.state.valueOrNull case var state?) {
-      _closeContentsOfOthers(state.identity?.userId);
+    while (true) {
+      // Signed out, every content is closed.
+      if (globalTkCmsFbIdentityBloc.state.valueOrNull case var state?) {
+        _closeContentsOfOthers(state.identity?.userId);
+      }
+      var cached = _lru[key];
+      if (cached != null) return cached;
+      var opening = _opening[key];
+      if (opening == null) {
+        opening = _open(projectId, dataId).whenComplete(() {
+          _opening.remove(key);
+        });
+        _opening[key] = opening;
+        return opening;
+      }
+      // Opened for this user, or for one signed out meanwhile (closed
+      // above, opened again): look again once done.
+      try {
+        await opening;
+      } catch (_) {
+        // Failed for its caller: opened again.
+      }
     }
-    var cached = _lru[key];
-    if (cached != null) return cached;
+  }
+
+  /// Opens the content of `(projectId, dataId)`, kept in the cache once
+  /// ready (see [content]).
+  Future<SdbProjectContent> _open(String projectId, String dataId) async {
+    var key = (projectId, dataId);
     var projectSdbBloc = ProjectHomeScreenBloc(
       projectsSdb: projectsSdb,
       projectId: projectId,
@@ -84,7 +116,7 @@ class SdbProjectsContentCache {
     projectSdbBloc.dispose();
     // The user signed in meanwhile.
     _closeContentsOfOthers(sdbProject.userId.v);
-    cached = _lru[key];
+    var cached = _lru[key];
     if (cached != null) return cached;
     var fs = projectsFsBloc.fs;
     fs = fs.sandbox(path: fs.path.join(projectId, dataId));
