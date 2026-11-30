@@ -40,6 +40,10 @@ void main() {
     expect(def.schedule, '0 3 * * *');
     expect(def.timeZone, 'Europe/Paris');
     expect(def.cronName, isNull);
+    // The schedule waits for the Dart command function (the template
+    // declares no timeout: the platform default, 60 s) plus 60 s.
+    expect(def.timeoutSeconds, 120);
+    expect(festenaoTriggerCronTimeoutSeconds, 120);
     expect(prod.taskForwarders, isEmpty);
     expect(prod.cronCommandUri, commandUri);
     expect(prod.cronApp, 'festenao');

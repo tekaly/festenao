@@ -8,6 +8,13 @@ const festenaoTriggerCronSchedule = '0 3 * * *';
 /// The time zone of [festenaoTriggerCronSchedule].
 const festenaoTriggerCronTimeZone = 'Europe/Paris';
 
+/// The timeout in seconds of the default trigger of a [FestenaoTriggerApp]:
+/// it waits for the answer of the `cron` command, so the timeout of the Dart
+/// command function plus 60 s. The template's Dart command function declares
+/// none, the platform default (60 s): 120. An app whose Dart command
+/// function declares a longer one passes its own `cronTriggers`.
+const festenaoTriggerCronTimeoutSeconds = 120;
+
 /// The trigger stub of a festenao app: a server app holding only triggers
 /// (schedules calling the `cron` command of the app's Dart command function,
 /// see `FestenaoServerApp.onCronCommand`), for what the Dart runtime cannot
@@ -54,10 +61,12 @@ class FestenaoTriggerApp extends TkCmsTriggerApp {
 
 /// The default schedule of a [FestenaoTriggerApp] of [flavorContext]:
 /// `cron` (`crondev` in dev) every day at 03:00 Europe/Paris, calling the
-/// single cron work of the app.
+/// single cron work of the app, waiting [festenaoTriggerCronTimeoutSeconds]
+/// at most.
 TkCmsCronTriggerDef festenaoDefaultCronTrigger(FlavorContext flavorContext) =>
     TkCmsCronTriggerDef(
       name: 'cron${flavorContext.ifNotProdFlavor}',
       schedule: festenaoTriggerCronSchedule,
       timeZone: festenaoTriggerCronTimeZone,
+      timeoutSeconds: festenaoTriggerCronTimeoutSeconds,
     );
