@@ -1,4 +1,5 @@
 export 'package:tkcms_common/tkcms_server.dart';
+export 'festenao_trigger.dart';
 export 'server/festeano_server_app.dart';
 export 'server/festeano_server_entity_handler.dart';
 export 'server/festenao_app_status_handler.dart';
