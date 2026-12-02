@@ -10,6 +10,8 @@ import 'package:tekartik_firebase_flutter/firebase_flutter.dart';
 import 'package:tekartik_firebase_flutter_ui_auth/ui_auth.dart';
 import 'package:tekartik_firebase_functions_call_flutter/functions_call_flutter.dart';
 import 'package:tekartik_firebase_storage/storage.dart' show StorageService;
+import 'package:tekartik_firebase_storage_rest/storage_firebase_rest.dart'
+    show firebaseStorageServiceFirebaseRest;
 import 'package:tkcms_common/tkcms_firebase.dart';
 
 /// True where flutterfire is set up (the web): elsewhere (desktop) an app
@@ -26,8 +28,8 @@ bool get firebaseAuthFirestoreFunctionsFlutterSupported => kIsWeb;
 ///
 /// [storageService] adds Storage (`storageServiceFlutter` of
 /// tekartik_firebase_storage_flutter, which the app depends on): an app
-/// storing files (synced media) passes it. The rest variant has Storage
-/// already.
+/// storing files (synced media) passes it. The rest variant always has
+/// Storage, signed in as the current user.
 Future<FirebaseContext> initFirebaseAuthFirestoreFunctionsFlutter({
   required native.FirebaseOptions options,
   required String functionsCallRegion,
@@ -57,12 +59,27 @@ Future<FirebaseContext> initFirebaseAuthFirestoreFunctionsFlutter({
 ///
 /// The auth session is kept in the database [authDbName] of [sdbFactory],
 /// so an anonymous user stays the same across restarts.
+///
+/// Storage goes through the Firebase Storage v0 endpoint with the current
+/// user's ID token, read before each request: the Storage security rules
+/// apply, as on the web (none signed in: no credentials).
 Future<FirebaseContext> initFirebaseAuthFirestoreFunctionsRest({
   required native.FirebaseOptions options,
   required String functionsCallRegion,
   required SdbFactory sdbFactory,
   String authDbName = 'firebase_auth_rest.db',
 }) async {
+  // The storage service is built before the context: the user's token
+  // through it, read on each request.
+  FirebaseContext? context;
+  var storageService = firebaseStorageServiceFirebaseRest(
+    idToken: () async {
+      if (context?.auth.currentUser case UserInfoWithIdToken user) {
+        return await user.getIdToken();
+      }
+      return null;
+    },
+  );
   var services =
       (await initFirebaseServicesRest(
         appOptions: firebaseFlutter.wrapOptions(options),
@@ -76,6 +93,7 @@ Future<FirebaseContext> initFirebaseAuthFirestoreFunctionsRest({
           ),
         ),
         functionsCallRegion: functionsCallRegion,
+        storageService: storageService,
       );
-  return services.init();
+  return context = await services.init();
 }

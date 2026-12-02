@@ -1,5 +1,5 @@
 name: festenao_firebase_auth_firestore_functions_flutter
-description: "The firebase of an app on auth, firestore and the functions call (no storage): flutterfire on the web, the rest apis elsewhere."
+description: "The firebase of an app on auth, firestore and the functions call (Storage optional on the web, signed in as the user elsewhere): flutterfire on the web, the rest apis elsewhere."
 version: 1.0.0
 publish_to: none
 
@@ -47,6 +47,11 @@ dependencies:
     git:
       url: https://github.com/tekartik/firebase_storage.dart
       path: storage
+  # The Storage of the rest variant, signed in as the user (pure Dart).
+  tekartik_firebase_storage_rest:
+    git:
+      url: https://github.com/tekartik/firebase_rest.dart
+      path: storage_rest
   tkcms_common:
     git:
       url: https://github.com/tekartikprj/tkcms.git
