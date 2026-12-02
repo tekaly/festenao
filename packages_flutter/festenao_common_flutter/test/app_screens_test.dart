@@ -64,6 +64,26 @@ void main() {
     expect(find.byType(LicensePage), findsOneWidget);
   });
 
+  testWidgets('FestenaoAboutScreen maxWidth: centered', (tester) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: FestenaoAboutScreen(
+          title: 'About',
+          header: Text('My app'),
+          text: 'What it is',
+          versionText: 'Version 1.0.0',
+          actions: SizedBox(),
+          maxWidth: 600,
+        ),
+      ),
+    );
+    // (1200 - 600) / 2 on each side.
+    expect(tester.getTopLeft(find.text('My app')).dx, 300);
+  });
+
   testWidgets('FestenaoLanguageSetting', (tester) async {
     _Lang? chosen = _Lang.en;
     await tester.pumpWidget(

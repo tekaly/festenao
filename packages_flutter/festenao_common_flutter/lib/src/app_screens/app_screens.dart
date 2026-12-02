@@ -91,6 +91,10 @@ class FestenaoAboutScreen extends StatelessWidget {
   /// The buttons at the bottom (the licences).
   final Widget actions;
 
+  /// The width of the content at most, centered in a wider window (the
+  /// whole window scrolls), the full width when null.
+  final double? maxWidth;
+
   /// The about screen [title] of an app, see the fields.
   const FestenaoAboutScreen({
     super.key,
@@ -100,25 +104,36 @@ class FestenaoAboutScreen extends StatelessWidget {
     this.setting,
     required this.versionText,
     required this.actions,
+    this.maxWidth,
   });
 
   @override
   Widget build(BuildContext context) {
     var setting = this.setting;
+    var maxWidth = this.maxWidth;
     return Scaffold(
       appBar: AppBar(title: Text(title)),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          header,
-          const SizedBox(height: 24),
-          Text(text),
-          const SizedBox(height: 16),
-          if (setting != null) ...[setting, const SizedBox(height: 16)],
-          Text(versionText, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 16),
-          actions,
-        ],
+      body: LayoutBuilder(
+        builder: (context, constraints) => ListView(
+          padding: maxWidth == null
+              ? const EdgeInsets.all(24)
+              : EdgeInsets.symmetric(
+                  vertical: 24,
+                  horizontal: (constraints.maxWidth - maxWidth) / 2 > 24
+                      ? (constraints.maxWidth - maxWidth) / 2
+                      : 24,
+                ),
+          children: [
+            header,
+            const SizedBox(height: 24),
+            Text(text),
+            const SizedBox(height: 16),
+            if (setting != null) ...[setting, const SizedBox(height: 16)],
+            Text(versionText, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 16),
+            actions,
+          ],
+        ),
       ),
     );
   }
