@@ -5,7 +5,6 @@ environment:
 workspace:
   - packages/festenao_blur_hash
   - packages/festenao_common
-  - packages/festenao_content_blocks
   - packages/festenao_common/example/demo
   - packages/festenao_dartff
   - packages/festenao_firebase
