@@ -1,0 +1,16 @@
+name: festenao_content_blocks
+description: "Blocks inside a markdown content (::: carousel, split, buttons, callout) and the media references (media:<id>): parsed, written, flattened; pure Dart, shared by the site and the app renderers."
+version: 0.1.0
+publish_to: none
+
+resolution: workspace
+environment:
+  sdk: ^3.12.0
+
+dev_dependencies:
+  test: ">=1.31.0"
+  tekartik_lints:
+    git:
+      url: https://github.com/tekartik/common.dart
+      path: packages/lints
+    version: '>=0.1.0'

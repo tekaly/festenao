@@ -6,7 +6,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
 export 'package:flutter_markdown_plus/flutter_markdown_plus.dart'
-    show MarkdownStyleSheet, MarkdownTapLinkCallback;
+    show MarkdownStyleSheet, MarkdownTapLinkCallback, MarkdownImageBuilder;
 
 /// Shows the markdown [data] (GitHub flavored, rendered by
 /// flutter_markdown_plus `MarkdownBody`), styled from the app's material_ui
@@ -34,6 +34,10 @@ class FestenaoMarkdownWidget extends StatefulWidget {
   /// nothing without it.
   final MarkdownTapLinkCallback? onTapLink;
 
+  /// Builds the images (their uri, title and alt), the default network
+  /// image of flutter_markdown_plus when null.
+  final MarkdownImageBuilder? imageBuilder;
+
   /// The constructor for [FestenaoMarkdownWidget].
   const FestenaoMarkdownWidget({
     super.key,
@@ -42,6 +46,7 @@ class FestenaoMarkdownWidget extends StatefulWidget {
     this.shrinkWrap = true,
     this.styleSheet,
     this.onTapLink,
+    this.imageBuilder,
   });
 
   @override
@@ -68,6 +73,7 @@ class _FestenaoMarkdownWidgetState extends State<FestenaoMarkdownWidget> {
             data: data,
             styleSheet: styleSheet,
             onTapLink: widget.onTapLink,
+            imageBuilder: widget.imageBuilder,
             shrinkWrap: widget.shrinkWrap ?? false,
           );
         },

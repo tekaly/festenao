@@ -19,6 +19,11 @@ dependencies:
     git:
       url: https://github.com/tekaly/festenao
       path: packages_flutter/festenao_theme
+  # The ::: blocks of a content (FestenaoContentWidget).
+  festenao_content_blocks:
+    git:
+      url: https://github.com/tekaly/festenao
+      path: packages/festenao_content_blocks
 dev_dependencies:
   flutter_test:
     sdk: flutter
