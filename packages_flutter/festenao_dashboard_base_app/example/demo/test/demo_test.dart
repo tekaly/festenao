@@ -32,6 +32,20 @@ Future<void> _settleUntil(
   }
 }
 
+/// Taps the home menu entry [label], once the home is there, scrolled into
+/// view first: the last entries of the lazy list are built only once
+/// visible (a slow runner may still lay out the list with the test font,
+/// wider, when the fixed rounds of [_settle] end).
+Future<void> _tapHomeEntry(WidgetTester tester, String label) async {
+  await _settleUntil(tester, find.text('Firestore explorer'));
+  await tester.scrollUntilVisible(
+    find.text(label),
+    200,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.tap(find.text(label));
+}
+
 void _testWidgets(
   String description,
   Future<void> Function(WidgetTester) body,
@@ -328,7 +342,7 @@ void main() {
       await tester.pumpWidget(const FestenaoExplorersDemoApp());
       await _settle(tester);
 
-      await tester.tap(find.text('CMS pages'));
+      await _tapHomeEntry(tester, 'CMS pages');
       await _settle(tester);
       // Drafts included, with their publish toggle.
       expect(find.text('About the festival'), findsOneWidget);
@@ -358,7 +372,7 @@ void main() {
       await tester.pumpWidget(const FestenaoExplorersDemoApp());
       await _settle(tester);
 
-      await tester.tap(find.text('CMS site'));
+      await _tapHomeEntry(tester, 'CMS site');
       await _settle(tester);
       // The index: a card per published page.
       expect(
