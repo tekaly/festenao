@@ -667,4 +667,122 @@ class AppLocalizationsFr extends AppLocalizations {
   String slugReleaseConfirm(String url) {
     return 'Libérer $url ? Ses liens ne marcheront plus et quelqu\'un d\'autre pourra la prendre.';
   }
+
+  @override
+  String get entityAccessTitle => 'Accès';
+
+  @override
+  String get entityAccessEntrySubtitle =>
+      'Qui peut l\'ouvrir et le modifier, par e-mail ou invitation';
+
+  @override
+  String entityAccessInformation(String name) {
+    return 'Qui peut ouvrir et modifier $name : un lecteur le lit, un éditeur modifie son contenu, un admin gère aussi cette liste. Une personne qui a un compte est ajoutée tout de suite, par e-mail ou identifiant de compte ; un e-mail sans compte reçoit une invitation.';
+  }
+
+  @override
+  String get entityAccessMembers => 'Personnes';
+
+  @override
+  String get entityAccessAdd => 'Ajouter une personne';
+
+  @override
+  String get entityAccessEmailOrIdLabel => 'E-mail ou identifiant du compte';
+
+  @override
+  String get entityAccessInvalid =>
+      'Saisissez une adresse e-mail ou un identifiant de compte';
+
+  @override
+  String entityAccessNoAccountId(String id) {
+    return 'Aucun compte avec l\'identifiant $id';
+  }
+
+  @override
+  String entityAccessConfirmAdd(String name, String role) {
+    return 'Donner le rôle $role à $name ?';
+  }
+
+  @override
+  String get entityAccessGive => 'Donner l\'accès';
+
+  @override
+  String entityAccessRoleSet(String name, String role) {
+    return '$name a le rôle $role';
+  }
+
+  @override
+  String get entityAccessRemove => 'Retirer l\'accès';
+
+  @override
+  String entityAccessRemoveConfirm(String name) {
+    return 'Retirer l\'accès de $name ?';
+  }
+
+  @override
+  String get entityAccessDisabled => 'Compte désactivé';
+
+  @override
+  String get entityAccessInviteSavedTitle => 'Envoyer l\'invitation';
+
+  @override
+  String entityAccessInviteSavedInfo(String email) {
+    return 'L\'invitation est enregistrée mais l\'application n\'envoie pas d\'e-mail : envoyez vous-même ce message à $email. La personne accepte l\'invitation une fois connectée avec cette adresse.';
+  }
+
+  @override
+  String entityAccessInviteSubject(String name) {
+    return 'Invitation : $name';
+  }
+
+  @override
+  String entityAccessInviteBody(
+    String name,
+    String role,
+    String email,
+    String url,
+  ) {
+    return 'Bonjour,\n\nJe vous invite sur $name, en tant que $role.\n\nConnectez-vous avec $email pour accepter l\'invitation :\n$url';
+  }
+
+  @override
+  String entityAccessInviteBodyNoLink(String name, String role, String email) {
+    return 'Bonjour,\n\nJe vous invite sur $name, en tant que $role.\n\nConnectez-vous à l\'application avec $email pour accepter l\'invitation.';
+  }
+
+  @override
+  String get entityAccessOpenMail => 'Ouvrir ma messagerie';
+
+  @override
+  String get entityAccessMessageCopied => 'Message copié';
+
+  @override
+  String get entityAccessSendInvite => 'Envoyer l\'invitation';
+
+  @override
+  String get appUsersPublishers => 'Publication';
+
+  @override
+  String get appUsersPublishersInformation =>
+      'Autorisés à publier les sites de leurs projets ; les admins le sont toujours.';
+
+  @override
+  String get appUsersPublishOpen =>
+      'Pour l\'instant tout le monde publie : ce droit s\'appliquera quand l\'application l\'exigera.';
+
+  @override
+  String get appUsersPublisher => 'Publication';
+
+  @override
+  String get appUsersPublishWithdraw => 'Retirer la publication';
+
+  @override
+  String appUsersPublishWithdrawConfirm(String name) {
+    return 'Retirer la publication à $name ?';
+  }
+
+  @override
+  String appUsersPublishGranted(String name) {
+    return '$name peut publier maintenant';
+  }
 }

@@ -661,4 +661,121 @@ class AppLocalizationsEn extends AppLocalizations {
   String slugReleaseConfirm(String url) {
     return 'Release $url? Its links stop working and anyone may take it.';
   }
+
+  @override
+  String get entityAccessTitle => 'Access';
+
+  @override
+  String get entityAccessEntrySubtitle =>
+      'Who can open and edit it, by email or invite';
+
+  @override
+  String entityAccessInformation(String name) {
+    return 'Who can open and edit $name: a reader reads it, an editor edits its content, an admin also manages this list. A person with an account is added right away, by email or account id; an email without an account is invited.';
+  }
+
+  @override
+  String get entityAccessMembers => 'People';
+
+  @override
+  String get entityAccessAdd => 'Add a person';
+
+  @override
+  String get entityAccessEmailOrIdLabel => 'Email or account id';
+
+  @override
+  String get entityAccessInvalid => 'Enter an email address or an account id';
+
+  @override
+  String entityAccessNoAccountId(String id) {
+    return 'No account with the id $id';
+  }
+
+  @override
+  String entityAccessConfirmAdd(String name, String role) {
+    return 'Give $name the role $role?';
+  }
+
+  @override
+  String get entityAccessGive => 'Give the access';
+
+  @override
+  String entityAccessRoleSet(String name, String role) {
+    return '$name has the role $role';
+  }
+
+  @override
+  String get entityAccessRemove => 'Remove the access';
+
+  @override
+  String entityAccessRemoveConfirm(String name) {
+    return 'Remove the access of $name?';
+  }
+
+  @override
+  String get entityAccessDisabled => 'Disabled account';
+
+  @override
+  String get entityAccessInviteSavedTitle => 'Send the invitation';
+
+  @override
+  String entityAccessInviteSavedInfo(String email) {
+    return 'The invite is saved but the app sends no email: send this message to $email yourself. The person accepts the invite once signed in with that address.';
+  }
+
+  @override
+  String entityAccessInviteSubject(String name) {
+    return 'Invitation: $name';
+  }
+
+  @override
+  String entityAccessInviteBody(
+    String name,
+    String role,
+    String email,
+    String url,
+  ) {
+    return 'Hello,\n\nI invite you to $name, as $role.\n\nSign in with $email to accept the invitation:\n$url';
+  }
+
+  @override
+  String entityAccessInviteBodyNoLink(String name, String role, String email) {
+    return 'Hello,\n\nI invite you to $name, as $role.\n\nSign in to the app with $email to accept the invitation.';
+  }
+
+  @override
+  String get entityAccessOpenMail => 'Open my mail app';
+
+  @override
+  String get entityAccessMessageCopied => 'Message copied';
+
+  @override
+  String get entityAccessSendInvite => 'Send the invitation';
+
+  @override
+  String get appUsersPublishers => 'Publishers';
+
+  @override
+  String get appUsersPublishersInformation =>
+      'Allowed to publish the sites of their projects; the admins always are.';
+
+  @override
+  String get appUsersPublishOpen =>
+      'For now everyone publishes: this right applies once the app requires it.';
+
+  @override
+  String get appUsersPublisher => 'Publisher';
+
+  @override
+  String get appUsersPublishWithdraw => 'Withdraw publishing';
+
+  @override
+  String appUsersPublishWithdrawConfirm(String name) {
+    return 'Withdraw publishing from $name?';
+  }
+
+  @override
+  String appUsersPublishGranted(String name) {
+    return '$name may publish now';
+  }
 }

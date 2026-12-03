@@ -442,7 +442,8 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
   }
 
   /// Handles the create entity command, any signed in user; an override
-  /// checking more declares it in [createAccess].
+  /// checking more declares it in [createAccess]. An `entityId` given that
+  /// an entity already has is refused (`already-exists`), nothing counted.
   Future<FsCmsEntityCreateApiResult> onCreateCommand(
     ApiRequest apiRequest,
   ) async {
@@ -451,6 +452,9 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
         ..fromMap(apiRequest.data.v!);
       var userId = _requireUserId(apiRequest);
       var entityId = _optionalId(query.entityId);
+      if (entityId != null) {
+        await _requireNewEntityId(entityId);
+      }
       //var entity = entityAccess.fsEntityRef(entityId).cv()..fsDataFromJsonMap(firestore, query.data.v!);
       var model = documentDataMapFromJsonMap(firestore, asModel(query.data.v!));
       var entity = model.cv<T>();
@@ -469,12 +473,20 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
           ..deleted.v = null
           ..deletedTimestamp.v = null;
       }
-      entityId = await entityAccess.createEntity(
-        userId: userId,
-        entity: entity,
-        entityId: entityId,
-        customIdGenerator: options.customIdGenerator,
-      );
+      try {
+        entityId = await entityAccess.createEntity(
+          userId: userId,
+          entity: entity,
+          entityId: entityId,
+          customIdGenerator: options.customIdGenerator,
+        );
+      } on StateError catch (_) {
+        // Created meanwhile (the transaction checks it again).
+        if (entityId != null) {
+          _entityIdTaken(entityId);
+        }
+        rethrow;
+      }
       if (createLimit != null) {
         await _creatorRef(entityId).set(
           firestore,
@@ -490,6 +502,23 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
         ..path.v = path;
       return result;
     }
+  }
+
+  /// Refuses (`already-exists`) an [entityId] an entity has, deleted or
+  /// not.
+  Future<void> _requireNewEntityId(String entityId) async {
+    var existing = await entityAccess.fsEntityRef(entityId).get(firestore);
+    if (existing.exists) {
+      _entityIdTaken(entityId);
+    }
+  }
+
+  Never _entityIdTaken(String entityId) {
+    throw (ApiError()
+          ..code.v = HttpsErrorCode.alreadyExists
+          ..message.v = 'Entity $entityId already exists'
+          ..noRetry.v = true)
+        .exception();
   }
 
   CvDocumentReference<FsFestenaoEntityCreator> _creatorRef(String entityId) =>

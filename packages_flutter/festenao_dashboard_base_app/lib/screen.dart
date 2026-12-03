@@ -12,6 +12,8 @@ export 'src/screen/content_media_edit_screen.dart';
 export 'src/screen/content_media_screen.dart';
 export 'src/screen/content_medias_screen.dart';
 export 'src/screen/dashboard_debug_screen.dart';
+export 'src/screen/entity_access_screen.dart'
+    show DashboardEntityAccessScreen, goToDashboardEntityAccessScreen;
 export 'src/screen/home_screen.dart';
 export 'src/screen/legacy_blog_demo_screen.dart';
 export 'src/screen/pending_email_invites_view.dart';

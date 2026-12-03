@@ -1,5 +1,6 @@
 import 'package:festenao_admin_base_app/l10n/app_intl.dart';
 import 'package:festenao_common/festenao_api.dart';
+import 'package:festenao_common/publish_rights.dart';
 import 'package:festenao_common/server/festeano_server_entity_handler.dart';
 import 'package:festenao_common/test/festenao_test_server_test_runner.dart';
 import 'package:festenao_common/test/festenao_user_info_test_runner.dart';
@@ -17,6 +18,7 @@ void main() {
   late String app;
   late String ownerId;
   late String addedUserId;
+  late String publisherId;
   const addedEmail = 'added.admin@festenao-test.local';
   const invitedEmail = 'invited.admin@festenao-test.local';
 
@@ -45,6 +47,11 @@ void main() {
       context,
       email: addedEmail,
       displayName: 'Added Admin',
+    );
+    publisherId = await festenaoLocalAuthCreateUser(
+      context,
+      email: 'publisher@festenao-test.local',
+      displayName: 'Pia Publisher',
     );
   });
   tearDownAll(() async {
@@ -141,5 +148,67 @@ void main() {
     await settle(tester);
     expect(await accessOf(tester, addedUserId), isNull);
     expect(find.text('Added Admin'), findsNothing);
+  });
+  testWidgets('publishers, added by account id, withdrawn', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: festenaoAdminAppAllLocalizationsDelegates,
+        supportedLocales: festenaoAdminAppSupportedLocales,
+        home: DashboardAppAdminsScreen(
+          apiService: context.apiService,
+          appEntityAccess: appDb,
+          appId: app,
+          firestore: firestore,
+          userId: ownerId,
+          publishers: true,
+          publishRightRequired: false,
+        ),
+      ),
+    );
+    await settle(tester);
+    var intl = festenaoAdminAppIntl(
+      tester.element(find.byType(DashboardAppAdminsScreen)),
+    );
+    expect(find.text(intl.appUsersPublishers), findsOneWidget);
+    expect(find.byKey(const ValueKey('app_publish_open')), findsOneWidget);
+
+    // A super admin makes an account a publisher, by its id.
+    await tester.tap(find.text(intl.appAdminsAdd));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), publisherId);
+    await tester.tap(find.text(intl.appUsersPublisher).last);
+    await tester.pump();
+    await tester.tap(find.text(intl.projectEmailAddNow));
+    await settle(tester);
+    expect(
+      find.text(
+        intl.entityAccessConfirmAdd(
+          'Pia Publisher · publisher@festenao-test.local ($publisherId)',
+          intl.appUsersPublisher,
+        ),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(TextButton, intl.entityAccessGive));
+    await settle(tester);
+    var access = await accessOf(tester, publisherId);
+    expect(access!.isAdmin, isFalse);
+    expect(access.isRead, isTrue);
+    expect(access.canPublish, isTrue);
+    expect(find.byKey(ValueKey('app_publisher_$publisherId')), findsOneWidget);
+
+    // Withdrawn: no access left.
+    await tester.tap(find.byKey(ValueKey('app_publisher_menu_$publisherId')));
+    await settle(tester);
+    await tester.tap(find.text(intl.appUsersPublishWithdraw).last);
+    await settle(tester);
+    await tester.tap(
+      find.widgetWithText(TextButton, intl.appUsersPublishWithdraw),
+    );
+    await settle(tester);
+    expect(await accessOf(tester, publisherId), isNull);
+    expect(find.byKey(ValueKey('app_publisher_$publisherId')), findsNothing);
   });
 }

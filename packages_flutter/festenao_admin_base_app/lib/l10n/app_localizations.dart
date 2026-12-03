@@ -1304,6 +1304,185 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Release {url}? Its links stop working and anyone may take it.'**
   String slugReleaseConfirm(String url);
+
+  /// Title of the screen managing who has an access to a project
+  ///
+  /// In en, this message translates to:
+  /// **'Access'**
+  String get entityAccessTitle;
+
+  /// Subtitle of the entry opening the access screen
+  ///
+  /// In en, this message translates to:
+  /// **'Who can open and edit it, by email or invite'**
+  String get entityAccessEntrySubtitle;
+
+  /// Information at the top of the access screen
+  ///
+  /// In en, this message translates to:
+  /// **'Who can open and edit {name}: a reader reads it, an editor edits its content, an admin also manages this list. A person with an account is added right away, by email or account id; an email without an account is invited.'**
+  String entityAccessInformation(String name);
+
+  /// Section listing the people who have an access
+  ///
+  /// In en, this message translates to:
+  /// **'People'**
+  String get entityAccessMembers;
+
+  /// Button adding a person to a project
+  ///
+  /// In en, this message translates to:
+  /// **'Add a person'**
+  String get entityAccessAdd;
+
+  /// Field of the person to add: an email, or the id of an account
+  ///
+  /// In en, this message translates to:
+  /// **'Email or account id'**
+  String get entityAccessEmailOrIdLabel;
+
+  /// Error when the field of the person to add is empty
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an email address or an account id'**
+  String get entityAccessInvalid;
+
+  /// Error when adding an account id that does not exist
+  ///
+  /// In en, this message translates to:
+  /// **'No account with the id {id}'**
+  String entityAccessNoAccountId(String id);
+
+  /// Confirmation before giving an access to an account found by its id
+  ///
+  /// In en, this message translates to:
+  /// **'Give {name} the role {role}?'**
+  String entityAccessConfirmAdd(String name, String role);
+
+  /// Button of the confirmation giving an access
+  ///
+  /// In en, this message translates to:
+  /// **'Give the access'**
+  String get entityAccessGive;
+
+  /// Message once a person was given an access or a new role
+  ///
+  /// In en, this message translates to:
+  /// **'{name} has the role {role}'**
+  String entityAccessRoleSet(String name, String role);
+
+  /// Menu action removing the access of a person
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the access'**
+  String get entityAccessRemove;
+
+  /// Confirmation before removing the access of a person
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the access of {name}?'**
+  String entityAccessRemoveConfirm(String name);
+
+  /// Badge of a person whose account is disabled
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled account'**
+  String get entityAccessDisabled;
+
+  /// Title of the dialog giving the invitation message to send
+  ///
+  /// In en, this message translates to:
+  /// **'Send the invitation'**
+  String get entityAccessInviteSavedTitle;
+
+  /// Explains that the invite must be sent by the admin
+  ///
+  /// In en, this message translates to:
+  /// **'The invite is saved but the app sends no email: send this message to {email} yourself. The person accepts the invite once signed in with that address.'**
+  String entityAccessInviteSavedInfo(String email);
+
+  /// Subject of the invitation message
+  ///
+  /// In en, this message translates to:
+  /// **'Invitation: {name}'**
+  String entityAccessInviteSubject(String name);
+
+  /// Body of the invitation message, with the url of the app
+  ///
+  /// In en, this message translates to:
+  /// **'Hello,\n\nI invite you to {name}, as {role}.\n\nSign in with {email} to accept the invitation:\n{url}'**
+  String entityAccessInviteBody(
+    String name,
+    String role,
+    String email,
+    String url,
+  );
+
+  /// Body of the invitation message, without the url of the app
+  ///
+  /// In en, this message translates to:
+  /// **'Hello,\n\nI invite you to {name}, as {role}.\n\nSign in to the app with {email} to accept the invitation.'**
+  String entityAccessInviteBodyNoLink(String name, String role, String email);
+
+  /// Button opening the mail app with the invitation message
+  ///
+  /// In en, this message translates to:
+  /// **'Open my mail app'**
+  String get entityAccessOpenMail;
+
+  /// Message once the invitation message is copied
+  ///
+  /// In en, this message translates to:
+  /// **'Message copied'**
+  String get entityAccessMessageCopied;
+
+  /// Action of a pending invite: the message to send
+  ///
+  /// In en, this message translates to:
+  /// **'Send the invitation'**
+  String get entityAccessSendInvite;
+
+  /// Section of the app admins screen listing the users allowed to publish
+  ///
+  /// In en, this message translates to:
+  /// **'Publishers'**
+  String get appUsersPublishers;
+
+  /// Information of the publishers section
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed to publish the sites of their projects; the admins always are.'**
+  String get appUsersPublishersInformation;
+
+  /// Note when the app does not require the publish right yet
+  ///
+  /// In en, this message translates to:
+  /// **'For now everyone publishes: this right applies once the app requires it.'**
+  String get appUsersPublishOpen;
+
+  /// The grant allowing a user to publish
+  ///
+  /// In en, this message translates to:
+  /// **'Publisher'**
+  String get appUsersPublisher;
+
+  /// Menu action withdrawing the publish right
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw publishing'**
+  String get appUsersPublishWithdraw;
+
+  /// Confirmation before withdrawing the publish right
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw publishing from {name}?'**
+  String appUsersPublishWithdrawConfirm(String name);
+
+  /// Message once a user may publish
+  ///
+  /// In en, this message translates to:
+  /// **'{name} may publish now'**
+  String appUsersPublishGranted(String name);
 }
 
 class _AppLocalizationsDelegate
