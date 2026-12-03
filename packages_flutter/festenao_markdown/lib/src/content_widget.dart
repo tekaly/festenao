@@ -19,21 +19,34 @@ typedef FestenaoContentImageBuilder = Widget? Function(
   BoxFit fit,
 );
 
-/// How the contents below show their images ([imageBuilder]) and follow
-/// their links and buttons ([onTapLink]): set once by the app, read by each
-/// [FestenaoContentWidget] without its own.
+/// How the contents below show their images ([imageBuilder]), find their
+/// files ([fileResolver]) and follow their links and buttons ([onTapLink]):
+/// set once by the app, read by each [FestenaoContentWidget] without its
+/// own.
 class FestenaoContentScope extends InheritedWidget {
   /// The images of the contents, see [FestenaoContentImageBuilder].
   final FestenaoContentImageBuilder? imageBuilder;
 
+  /// The files of the media library the contents link to (`file:<id>`, a
+  /// PDF): their url and label; without it, or for a missing file, a link
+  /// keeps its text only and a button is left out.
+  final FestenaoContentFileResolver? fileResolver;
+
   /// Called on a link or a button of a content (its text, its url).
   final MarkdownTapLinkCallback? onTapLink;
+
+  /// The style of the display headings (`## Title {.display}`) on top of
+  /// their larger theme one: the display font of the festival
+  /// (`fontFamily`).
+  final TextStyle? displayTextStyle;
 
   /// The scope of the contents of [child].
   const FestenaoContentScope({
     super.key,
     this.imageBuilder,
+    this.fileResolver,
     this.onTapLink,
+    this.displayTextStyle,
     required super.child,
   });
 
@@ -44,7 +57,9 @@ class FestenaoContentScope extends InheritedWidget {
   @override
   bool updateShouldNotify(FestenaoContentScope oldWidget) =>
       imageBuilder != oldWidget.imageBuilder ||
-      onTapLink != oldWidget.onTapLink;
+      fileResolver != oldWidget.fileResolver ||
+      onTapLink != oldWidget.onTapLink ||
+      displayTextStyle != oldWidget.displayTextStyle;
 }
 
 /// The texts of the controls of a carousel, French or English by the
@@ -134,6 +149,12 @@ class FestenaoContentWidget extends StatelessWidget {
   /// Builds the images, the scope's when null.
   final FestenaoContentImageBuilder? imageBuilder;
 
+  /// Finds the files (`file:<id>`), the scope's when null.
+  final FestenaoContentFileResolver? fileResolver;
+
+  /// The style of the display headings, the scope's when null.
+  final TextStyle? displayTextStyle;
+
   /// A content.
   const FestenaoContentWidget({
     super.key,
@@ -143,6 +164,8 @@ class FestenaoContentWidget extends StatelessWidget {
     this.styleSheet,
     this.onTapLink,
     this.imageBuilder,
+    this.fileResolver,
+    this.displayTextStyle,
   });
 
   @override
@@ -150,6 +173,8 @@ class FestenaoContentWidget extends StatelessWidget {
     var scope = FestenaoContentScope.maybeOf(context);
     var content = _FestenaoContent(
       imageBuilder: imageBuilder ?? scope?.imageBuilder,
+      fileResolver: fileResolver ?? scope?.fileResolver,
+      displayTextStyle: displayTextStyle ?? scope?.displayTextStyle,
       onTapLink: onTapLink ?? scope?.onTapLink,
       textScaler: textScaler,
       styleSheet: styleSheet,
@@ -181,12 +206,16 @@ class FestenaoContentWidget extends StatelessWidget {
 /// The builders of the parts of a content.
 class _FestenaoContent {
   final FestenaoContentImageBuilder? imageBuilder;
+  final FestenaoContentFileResolver? fileResolver;
+  final TextStyle? displayTextStyle;
   final MarkdownTapLinkCallback? onTapLink;
   final TextScaler? textScaler;
   final MarkdownStyleSheet? styleSheet;
 
   _FestenaoContent({
     required this.imageBuilder,
+    required this.fileResolver,
+    required this.displayTextStyle,
     required this.onTapLink,
     required this.textScaler,
     required this.styleSheet,
@@ -220,12 +249,74 @@ class _FestenaoContent {
     return network;
   }
 
+  /// The markdown [text]: its headings with attributes apart, a display
+  /// one (`## Title {.display}`) larger, in the display style.
   Widget markdown(BuildContext context, String text, {bool shrinkWrap = true}) {
+    var segments = festenaoTextSegments(text);
+    if (segments.every((segment) => segment is FestenaoMarkdownSegment)) {
+      return _markdown(context, text, shrinkWrap: shrinkWrap);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        for (var segment in segments)
+          switch (segment) {
+            FestenaoMarkdownSegment(:var text) =>
+              text.trim().isEmpty ? null : _markdown(context, text),
+            FestenaoHeadingSegment() => _heading(context, segment),
+          },
+      ].nonNulls.toList(),
+    );
+  }
+
+  Widget _heading(BuildContext context, FestenaoHeadingSegment heading) {
+    var markdown = heading.toMarkdown();
+    if (!heading.isDisplay) {
+      return _markdown(context, markdown);
+    }
+    var textTheme = Theme.of(context).textTheme;
+    var style = switch (heading.level) {
+      1 => textTheme.displaySmall,
+      2 => textTheme.headlineLarge,
+      _ => textTheme.headlineMedium,
+    };
+    style = (style ?? const TextStyle()).merge(displayTextStyle);
+    return _markdown(
+      context,
+      markdown,
+      headingStyle: style,
+      key: ValueKey('content_display_heading_${heading.id ?? heading.text}'),
+    );
+  }
+
+  Widget _markdown(
+    BuildContext context,
+    String text, {
+    bool shrinkWrap = true,
+    TextStyle? headingStyle,
+    Key? key,
+  }) {
+    var sheet = styleSheet;
+    if (headingStyle != null) {
+      var headings = MarkdownStyleSheet(
+        h1: headingStyle,
+        h2: headingStyle,
+        h3: headingStyle,
+        h4: headingStyle,
+        h5: headingStyle,
+        h6: headingStyle,
+      );
+      sheet = sheet?.merge(headings) ?? headings;
+    }
     return FestenaoMarkdownWidget(
-      data: text,
+      key: key,
+      // Its links to files: their url and label, or their text only.
+      data: festenaoContentResolveFileLinks(text, fileResolver),
       shrinkWrap: shrinkWrap,
       textScaler: textScaler,
-      styleSheet: styleSheet,
+      styleSheet: sheet,
       onTapLink: onTapLink,
       imageBuilder: (uri, title, alt) =>
           image(
@@ -323,7 +414,27 @@ class _FestenaoContent {
 
   Widget? _buttons(BuildContext context, FestenaoBlockPart part) {
     var block = FestenaoButtonsBlock.of(part);
-    var links = block.links;
+    // A file of the media library: its url, its type and size after its
+    // label; missing, its button is left out.
+    var links = <FestenaoContentLink>[];
+    for (var link in block.links) {
+      if (festenaoMediaFileIdOf(link.url) case var fileId?) {
+        if (fileResolver?.call(fileId) case var file?) {
+          var fileLabel = file.label;
+          links.add(
+            FestenaoContentLink(
+              label: (fileLabel == null || fileLabel.isEmpty)
+                  ? link.label
+                  : '${link.label} ($fileLabel)',
+              url: file.url,
+              primary: link.primary,
+            ),
+          );
+        }
+      } else {
+        links.add(link);
+      }
+    }
     if (links.isEmpty) {
       return null;
     }

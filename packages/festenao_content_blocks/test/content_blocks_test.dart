@@ -296,7 +296,7 @@ void main() {
         '\n'
         '![La plaquette](media:img4)\n'
         '\n'
-        '## Nos activités {.display}\n'
+        '## Nos activités\n'
         '\n'
         '🏀 Sport, 🎶 musique.\n'
         '\n'

@@ -310,3 +310,174 @@ String festenaoContentWrite(Iterable<FestenaoContentPart> parts) {
   }
   return buffer.toString();
 }
+
+/// The class of a display heading (`## Title {.display}`): drawn with the
+/// display font of the site.
+const festenaoHeadingDisplayClass = 'display';
+
+/// The classes a heading may take; any other is dropped.
+const festenaoHeadingClasses = {festenaoHeadingDisplayClass};
+
+/// A piece of a text part ([festenaoTextSegments]): plain markdown, or a
+/// heading with attributes.
+sealed class FestenaoTextSegment {
+  const FestenaoTextSegment();
+}
+
+/// Markdown, as written.
+class FestenaoMarkdownSegment extends FestenaoTextSegment {
+  /// The markdown text.
+  final String text;
+
+  /// The markdown [text].
+  const FestenaoMarkdownSegment(this.text);
+
+  @override
+  bool operator ==(Object other) =>
+      other is FestenaoMarkdownSegment && other.text == text;
+
+  @override
+  int get hashCode => text.hashCode;
+
+  @override
+  String toString() => 'FestenaoMarkdownSegment($text)';
+}
+
+/// An ATX heading with attributes in braces: `## Title {.display #anchor}`.
+class FestenaoHeadingSegment extends FestenaoTextSegment {
+  /// Its level, 1 to 6.
+  final int level;
+
+  /// Its text (inline markdown), without the braces.
+  final String text;
+
+  /// Its classes, those of [festenaoHeadingClasses] only.
+  final List<String> classes;
+
+  /// Its id (`#anchor`), null when none.
+  final String? id;
+
+  /// A heading of [level] and [text].
+  const FestenaoHeadingSegment(
+    this.level,
+    this.text, {
+    this.classes = const [],
+    this.id,
+  });
+
+  /// True for a display heading ([festenaoHeadingDisplayClass]).
+  bool get isDisplay => classes.contains(festenaoHeadingDisplayClass);
+
+  /// The heading as plain markdown (no braces).
+  String toMarkdown() => '${'#' * level} $text';
+
+  @override
+  bool operator ==(Object other) =>
+      other is FestenaoHeadingSegment &&
+      other.level == level &&
+      other.text == text &&
+      other.id == id &&
+      other.classes.join(' ') == classes.join(' ');
+
+  @override
+  int get hashCode => Object.hash(level, text, id, classes.join(' '));
+
+  @override
+  String toString() => 'FestenaoHeadingSegment($level, $text, $classes, $id)';
+}
+
+/// An ATX heading ending with attributes in braces.
+final _headingLine = RegExp(
+  r'^ {0,3}(#{1,6})[ \t]+(.*?)[ \t]*\{([^{}]*)\}[ \t]*$',
+);
+
+/// Braces holding classes and ids only (`.display`, `#anchor`): any other
+/// text in braces is the heading's own.
+final _headingAttributes = RegExp(
+  r'^[ \t]*(?:[.#][A-Za-z][A-Za-z0-9_-]*[ \t]*)+$',
+);
+
+/// The heading of [line] when it has attributes, null otherwise.
+FestenaoHeadingSegment? _heading(String line) {
+  var match = _headingLine.firstMatch(_bare(line));
+  if (match == null || !_headingAttributes.hasMatch(match.group(3)!)) {
+    return null;
+  }
+  var text = match.group(2)!;
+  if (text.isEmpty) {
+    return null;
+  }
+  var attributes = festenaoBlockAttributesParse(match.group(3));
+  return FestenaoHeadingSegment(
+    match.group(1)!.length,
+    text,
+    classes: [
+      for (var name in (attributes['class'] ?? '').split(' '))
+        if (festenaoHeadingClasses.contains(name)) name,
+    ],
+    id: attributes['id'],
+  );
+}
+
+/// The segments of the markdown [text] (a text part): its ATX headings with
+/// attributes in braces (`## Title {.display}`, `## Title {#anchor}`) apart,
+/// the rest as markdown, as written; nothing inside fenced code. A text
+/// without such a heading is one markdown segment (none when empty).
+List<FestenaoTextSegment> festenaoTextSegments(String text) {
+  var segments = <FestenaoTextSegment>[];
+  var buffer = StringBuffer();
+  void flush() {
+    if (buffer.isNotEmpty) {
+      segments.add(FestenaoMarkdownSegment(buffer.toString()));
+      buffer.clear();
+    }
+  }
+
+  var fence = _Fence();
+  for (var line in _lines(text)) {
+    var heading = fence.inside(line) ? null : _heading(line);
+    if (heading == null) {
+      buffer.write(line);
+    } else {
+      flush();
+      segments.add(heading);
+    }
+  }
+  flush();
+  return segments;
+}
+
+/// [text] without the attributes of its headings (`## Title {.display}`
+/// written `## Title`): plain markdown for a reader that does not know
+/// them; [text] itself when it has none.
+String festenaoTextWithoutHeadingAttributes(String text) {
+  var segments = festenaoTextSegments(text);
+  if (segments.every((segment) => segment is FestenaoMarkdownSegment)) {
+    return text;
+  }
+  return [
+    for (var segment in segments)
+      switch (segment) {
+        FestenaoMarkdownSegment(:var text) => text,
+        FestenaoHeadingSegment() => '${segment.toMarkdown()}\n',
+      },
+  ].join();
+}
+
+/// [text] with each of its lines outside fenced code changed by [map] (the
+/// line without its line break, kept); the lines of fenced code as written.
+String festenaoContentMapLines(String text, String Function(String line) map) {
+  var fence = _Fence();
+  var buffer = StringBuffer();
+  for (var line in _lines(text)) {
+    if (fence.inside(line)) {
+      buffer.write(line);
+      continue;
+    }
+    var bare = _bare(line);
+    buffer
+      ..write(map(bare))
+      ..write(line.substring(bare.length));
+  }
+  return buffer.toString();
+}

@@ -16,6 +16,11 @@ final _mediaId = RegExp(r'^[^\s/\\"\x27()<>]{1,128}$');
 String festenaoMediaImageUrl(String imageId) =>
     '$festenaoMediaImageScheme:$imageId';
 
+/// The url of the file [fileId] of the media library (a PDF):
+/// `file:<fileId>`.
+String festenaoMediaFileUrl(String fileId) =>
+    '$festenaoMediaFileScheme:$fileId';
+
 /// The image id of [url] when it is a `media:<imageId>` reference, null
 /// otherwise.
 String? festenaoMediaImageIdOf(String? url) =>
@@ -175,14 +180,40 @@ List<String> festenaoContentMediaImageIds(String? content) {
   return ids.toList();
 }
 
+/// The ids of the files of the media library the markdown [content] links
+/// to (`[label](file:<id>)`: in its text, in its blocks), each once, in
+/// order.
+List<String> festenaoContentMediaFileIds(String? content) {
+  if (content == null || !content.contains('$festenaoMediaFileScheme:')) {
+    return const [];
+  }
+  var ids = <String>{};
+  for (var part in festenaoContentParts(content)) {
+    var text = switch (part) {
+      FestenaoTextPart(:var text) => text,
+      FestenaoBlockPart(:var body) => body,
+    };
+    for (var link in festenaoContentLinksOf(text)) {
+      if (festenaoMediaFileIdOf(link.url) case var id?) {
+        ids.add(id);
+      }
+    }
+  }
+  return ids.toList();
+}
+
 /// The markdown [content] without its blocks, each replaced by plain
 /// markdown: a carousel by its images, a split by its image then its text,
 /// buttons by their links, a callout by its title (bold) and its text, an
 /// unknown block by its body. For the plain text (descriptions, search),
 /// the feeds and the readers that do not know the blocks.
 ///
-/// A content without a block comes back unchanged.
+/// The headings lose their attributes (`## Title {.display}` written
+/// `## Title`). A content without a block nor such a heading comes back
+/// unchanged.
 String festenaoContentFlatMarkdown(String content) {
+  // The headings without their attributes (`{.display}`).
+  content = festenaoTextWithoutHeadingAttributes(content);
   var parts = festenaoContentParts(content);
   if (!parts.any((part) => part is FestenaoBlockPart)) {
     return content;

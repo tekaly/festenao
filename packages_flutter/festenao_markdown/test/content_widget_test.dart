@@ -181,4 +181,98 @@ void main() {
     expect(find.text('Gras'), findsOneWidget);
     expect(find.text('image c'), findsOneWidget);
   });
+
+  testWidgets('files: resolved links and buttons, missing ones', (
+    tester,
+  ) async {
+    var tapped = <String?>[];
+    await tester.pumpWidget(
+      _app(
+        FestenaoContentScope(
+          onTapLink: (text, href, title) => tapped.add(href),
+          fileResolver: (fileId) => fileId == 'f1'
+              ? const FestenaoContentFile(
+                  url: 'https://example.org/plaquette.pdf',
+                  label: 'PDF, 1,2 Mo',
+                )
+              : null,
+          child: const FestenaoContentWidget(
+            data:
+                'La [plaquette](file:f1) et [rien](file:missing).\n\n'
+                '::: buttons\n'
+                '[Télécharger](file:f1){primary}\n'
+                '[Absent](file:missing)\n'
+                ':::\n',
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.widgetWithText(FilledButton, 'Télécharger (PDF, 1,2 Mo)'),
+      findsOneWidget,
+    );
+    expect(find.text('Absent'), findsNothing);
+    expect(
+      find.textContaining(
+        'La plaquette (PDF, 1,2 Mo) et rien.',
+        findRichText: true,
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Télécharger (PDF, 1,2 Mo)'));
+    expect(tapped, ['https://example.org/plaquette.pdf']);
+  });
+
+  testWidgets('display headings: the display style, larger', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        const FestenaoContentScope(
+          displayTextStyle: TextStyle(fontFamily: 'Dancing Script'),
+          child: FestenaoContentWidget(
+            data:
+                'Avant.\n\n'
+                '## Nos activités {.display #activites}\n\n'
+                '## Un titre {#simple}\n\n'
+                'Après.\n',
+          ),
+        ),
+      ),
+    );
+    TextStyle? styleOf(String text) {
+      var richText = tester.widget<RichText>(
+        find.byWidgetPredicate(
+          (widget) => widget is RichText && widget.text.toPlainText() == text,
+        ),
+      );
+      // The styles merged down to the span of the text.
+      TextStyle? merged(InlineSpan span, TextStyle? style) {
+        var own = style?.merge(span.style) ?? span.style;
+        if (span is TextSpan) {
+          if (span.text != null && span.text!.isNotEmpty) {
+            return own;
+          }
+          for (var child in span.children ?? const <InlineSpan>[]) {
+            if (merged(child, own) case var found?) {
+              return found;
+            }
+          }
+        }
+        return null;
+      }
+
+      return merged(richText.text, null);
+    }
+
+    expect(
+      find.byKey(const ValueKey('content_display_heading_activites')),
+      findsOneWidget,
+    );
+    expect(find.text('Avant.'), findsOneWidget);
+    expect(find.text('Après.'), findsOneWidget);
+    var display = styleOf('Nos activités')!;
+    var plain = styleOf('Un titre')!;
+    expect(display.fontFamily, 'Dancing Script');
+    expect(plain.fontFamily, isNot('Dancing Script'));
+    expect(display.fontSize!, greaterThan(plain.fontSize!));
+  });
 }
