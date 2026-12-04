@@ -338,6 +338,41 @@ class FestenaoApiFsEntityClient<T extends TkCmsFsEntity> {
   }
 }
 
+/// Creates [entity] in [entityAccess] for the signed in user [userId], its
+/// admin, at [entityId] when given (generated otherwise), and returns its
+/// id.
+///
+/// With an [apiService] and a [userId], the server creates it (its create
+/// command, [FestenaoApiFsEntityClient.createEntity]) and applies the checks
+/// of its app: a verified email when it requires one, the create limit of
+/// the user, an [entityId] taken refused (`already-exists`). An
+/// [apiService] serves one app: give it only for the app of
+/// [entityAccess].
+///
+/// Without (a local app with no server; a service account, [userId] null,
+/// whose writes no rule checks), it is written here
+/// ([TkCmsFirestoreDatabaseServiceEntityAccess.createEntity]).
+Future<String> festenaoCreateEntity<T extends TkCmsFsEntity>({
+  required TkCmsFirestoreDatabaseServiceEntityAccess<T> entityAccess,
+  required T entity,
+  required String? userId,
+  String? entityId,
+  TkCmsApiServiceBaseV2? apiService,
+}) async {
+  if (apiService != null && userId != null) {
+    var created = await FestenaoApiFsEntityClient<T>(
+      apiService: apiService,
+      entityAccess: entityAccess,
+    ).createEntity(entity: entity, entityId: entityId);
+    return created.id;
+  }
+  return await entityAccess.createEntity(
+    userId: userId,
+    entity: entity,
+    entityId: entityId,
+  );
+}
+
 /// True when [error] is a `not-found` api error (`HttpsErrorCode.notFound`):
 /// for [FestenaoApiFsEntityClient.setEntityUserAccess] by email, the address
 /// has no account yet (invite it instead).

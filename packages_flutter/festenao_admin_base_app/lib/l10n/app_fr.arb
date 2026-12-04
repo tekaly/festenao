@@ -231,5 +231,8 @@
   "appUsersPublisher": "Publication",
   "appUsersPublishWithdraw": "Retirer la publication",
   "appUsersPublishWithdrawConfirm": "Retirer la publication à {name} ?",
-  "appUsersPublishGranted": "{name} peut publier maintenant"
+  "appUsersPublishGranted": "{name} peut publier maintenant",
+  "verifiedEmailRequiredTitle": "Vérifiez votre adresse e-mail",
+  "verifiedEmailRequiredMessage": "Il faut pour cela une adresse e-mail vérifiée : confirmez-la avec le lien d'un e-mail de vérification, puis réessayez.",
+  "verifiedEmailRequiredVerifyButton": "Vérifier mon adresse"
 }

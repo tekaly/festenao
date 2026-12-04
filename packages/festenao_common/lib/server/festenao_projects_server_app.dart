@@ -34,6 +34,11 @@ class FestenaoProjectsServerApp extends FestenaoServerApp {
   /// (a test, or the app at start: the invite mails then go).
   final projectEmailInviteMailer = FestenaoEmailInviteMailerDelegate();
 
+  /// Whether creating, joining or accepting an invite of a project needs a
+  /// verified email ([FestenaoEntityHandlerOptions.requireVerifiedEmail]),
+  /// false by default: set at start, before the first request.
+  bool projectRequireVerifiedEmail = false;
+
   /// The users' plans of the app (the create limits set by the app admins,
   /// the blocked users), none by default: once set at start, its commands
   /// are served and the commands of a blocked user refused.
@@ -56,6 +61,7 @@ class FestenaoProjectsServerApp extends FestenaoServerApp {
           ) ??
           true,
       emailInviteMailer: projectEmailInviteMailer,
+      requireVerifiedEmail: projectRequireVerifiedEmail,
     ),
   );
 

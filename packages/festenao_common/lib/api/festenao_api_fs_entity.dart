@@ -1,6 +1,23 @@
 import 'package:festenao_common/festenao_api.dart';
 import 'package:festenao_common/festenao_firestore.dart';
 
+/// The message of the `failed-precondition` error of a command needing a
+/// verified email (the account email confirmed, a Google account) sent by a
+/// user whose email is not: accepting an email invite, an invite reserved
+/// to an email, and creating, joining or accepting any invite on a server
+/// requiring it ([festenaoIsVerifiedEmailRequiredError]).
+const festenaoVerifiedEmailRequiredMessage = 'A verified email is required';
+
+/// True when [error] (an [ApiException] of a command) says the signed in
+/// user must verify their email first
+/// ([festenaoVerifiedEmailRequiredMessage]): the app offers to send the
+/// verification email again.
+bool festenaoIsVerifiedEmailRequiredError(Object error) =>
+    error is ApiException &&
+    // HttpsErrorCode.failedPrecondition (a server library).
+    error.error?.code.v == 'failed-precondition' &&
+    error.error?.message.v == festenaoVerifiedEmailRequiredMessage;
+
 /// Command name for creating an entity.
 const festenaoCreateEntityCommand = 'create-entity';
 

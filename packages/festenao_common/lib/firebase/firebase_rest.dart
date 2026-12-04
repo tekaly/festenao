@@ -28,9 +28,19 @@ Future<FirebaseContext> festenaoInitFirebaseRest({
 }
 
 /// festenao services
+///
+/// [googleAuthOptions] signs a Google account in as itself (a developer
+/// tool: the Google id as uid, the security rules bypassed,
+/// [GoogleAuthProviderRestIo]). [googleUserAuthOptions], the id and secret
+/// of a "Desktop app" OAuth client of the firebase project, signs the users
+/// of an app in with Google from a desktop (the same firebase user as a
+/// Google sign in on the web, the rules applied,
+/// [GoogleIdpAuthProviderRestIo]): the basic sign in screen then offers
+/// Google. Both are left out on the web.
 Future<FirebaseServicesContext> festenaoInitFirebaseServicesContextRest({
   required FirebaseAppOptions appOptions,
   GoogleAuthOptions? googleAuthOptions,
+  GoogleAuthOptions? googleUserAuthOptions,
 }) async {
   var firebase = firebaseRest;
   var firestoreService = firestoreServiceRest;
@@ -39,7 +49,8 @@ Future<FirebaseServicesContext> festenaoInitFirebaseServicesContextRest({
   var authService = FirebaseAuthServiceRest(
     persistence: FirebaseRestAuthPersistenceFile(),
     providers: () => <AuthProviderRest>[
-      // When adding google, must also provider built-in one...but why?
+      // Email and password, and the user a Google sign in of
+      // [googleUserAuthOptions] gives.
       BuiltInAuthProviderRest(),
       if (!kDartIsWeb && (googleAuthOptions != null))
         GoogleAuthProviderRestIo(
@@ -47,6 +58,8 @@ Future<FirebaseServicesContext> festenaoInitFirebaseServicesContextRest({
           credentialPath:
               '.local/google_auth_firebase_${appOptions.projectId}.json',
         ),
+      if (!kDartIsWeb && (googleUserAuthOptions != null))
+        GoogleIdpAuthProviderRestIo(options: googleUserAuthOptions),
     ],
   );
   var firebaseServicesContext = FirebaseServicesContext(
@@ -61,14 +74,17 @@ Future<FirebaseServicesContext> festenaoInitFirebaseServicesContextRest({
   return firebaseServicesContext;
 }
 
-/// Festenao rest app
+/// Festenao rest app ([festenaoInitFirebaseServicesContextRest] for
+/// [googleAuthOptions] and [googleUserAuthOptions]).
 Future<FirebaseContext> festenaoInitFirebaseRestApp({
   required FirebaseAppOptions appOptions,
   GoogleAuthOptions? googleAuthOptions,
+  GoogleAuthOptions? googleUserAuthOptions,
 }) async {
   var firebaseServicesContext = await festenaoInitFirebaseServicesContextRest(
     appOptions: appOptions,
     googleAuthOptions: googleAuthOptions,
+    googleUserAuthOptions: googleUserAuthOptions,
   );
   return await firebaseServicesContext.init();
 }

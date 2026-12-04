@@ -40,7 +40,15 @@ class FestenaoEntityHandlerOptions {
     this.emailInviteMailer,
     this.joinCheck,
     this.createLimit,
+    this.requireVerifiedEmail = false,
   });
+
+  /// Whether creating an entity, joining one or accepting any invite needs a
+  /// verified email (the account email confirmed, or a Google account):
+  /// `failed-precondition` [festenaoVerifiedEmailRequiredMessage] otherwise.
+  /// False by default (an invite reserved to an email, an email invite
+  /// always need one).
+  final bool requireVerifiedEmail;
 
   /// Custom ID generator function.
   final String Function()? customIdGenerator;
@@ -451,6 +459,7 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
       var query = apiRequest.query<FsCmsEntityCreateApiQuery<T>>()
         ..fromMap(apiRequest.data.v!);
       var userId = _requireUserId(apiRequest);
+      await _requireVerifiedEmailIfRequired(userId);
       var entityId = _optionalId(query.entityId);
       if (entityId != null) {
         await _requireNewEntityId(entityId);
@@ -636,6 +645,7 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
       var query = apiRequest.query<FsCmsEntityJoinApiQuery<T>>()
         ..fromMap(apiRequest.data.v!);
       var userId = _requireUserId(apiRequest);
+      await _requireVerifiedEmailIfRequired(userId);
       var entityId = _requireId(query.entityId);
       var access = query.access.v;
       if (access == null) {
@@ -710,14 +720,17 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
     var userId = _requireUserId(apiRequest);
     var entityId = _requireId(query.entityId);
     var inviteId = _requireId(query.inviteId);
-    // An invite reserved to an email is accepted by the user whose account
-    // has that email: the email the client sends is never trusted.
+    // An invite reserved to an email is accepted by the user who owns that
+    // email: its account email, verified (anyone can open an account with
+    // another's email); the email the client sends is never trusted.
     var invite = await entityAccess
         .fsInviteEntityRef(inviteId, entityId)
         .get(firestore);
     String? email;
     if (invite.exists && tkCmsNormalizeInviteEmail(invite.email.v) != null) {
-      email = tkCmsNormalizeInviteEmail((await _requireUser(userId)).email);
+      email = await _requireVerifiedEmail(userId);
+    } else {
+      await _requireVerifiedEmailIfRequired(userId);
     }
     await entityAccess.acceptInviteEntity(
       userId: userId,
@@ -891,11 +904,19 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
     if (email == null || !user.emailVerified) {
       throw (ApiError()
             ..code.v = HttpsErrorCode.failedPrecondition
-            ..message.v = 'A verified email is required'
+            ..message.v = festenaoVerifiedEmailRequiredMessage
             ..noRetry.v = true)
           .exception();
     }
     return email;
+  }
+
+  /// [_requireVerifiedEmail] when the options require a verified email
+  /// ([FestenaoEntityHandlerOptions.requireVerifiedEmail]).
+  Future<void> _requireVerifiedEmailIfRequired(String userId) async {
+    if (options.requireVerifiedEmail) {
+      await _requireVerifiedEmail(userId);
+    }
   }
 
   /// True when [userId] is an admin of the entity.

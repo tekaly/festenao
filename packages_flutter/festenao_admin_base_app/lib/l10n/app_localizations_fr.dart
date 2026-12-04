@@ -785,4 +785,14 @@ class AppLocalizationsFr extends AppLocalizations {
   String appUsersPublishGranted(String name) {
     return '$name peut publier maintenant';
   }
+
+  @override
+  String get verifiedEmailRequiredTitle => 'Vérifiez votre adresse e-mail';
+
+  @override
+  String get verifiedEmailRequiredMessage =>
+      'Il faut pour cela une adresse e-mail vérifiée : confirmez-la avec le lien d\'un e-mail de vérification, puis réessayez.';
+
+  @override
+  String get verifiedEmailRequiredVerifyButton => 'Vérifier mon adresse';
 }

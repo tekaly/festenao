@@ -56,7 +56,12 @@ final _appBarHistory = _AppBarHistory();
 
 class DebugAppBar extends StatelessWidget implements PreferredSizeWidget {
   final PreferredSizeWidget? appBar;
-  const DebugAppBar({super.key, required this.appBar});
+
+  /// The height [appBar] takes, its theme included
+  /// (`AppBar.preferredHeightFor`: a theme `toolbarHeight` is not in its
+  /// `preferredSize`); its `preferredSize` height when null.
+  final double? appBarHeight;
+  const DebugAppBar({super.key, required this.appBar, this.appBarHeight});
 
   Future<void> _goToPath(BuildContext context, String path) async {
     await ContentNavigator.of(context)
@@ -134,7 +139,7 @@ class DebugAppBar extends StatelessWidget implements PreferredSizeWidget {
     var size = appBar?.preferredSize;
     return Size(
       size?.width ?? double.infinity,
-      (size?.height ?? 0) + _appBarHeight,
+      (appBarHeight ?? size?.height ?? 0) + _appBarHeight,
     );
   }
 }
@@ -144,7 +149,16 @@ class _FestenaoAdminAppScaffoldState extends State<FestenaoAdminAppScaffold> {
   Widget build(BuildContext context) {
     var appBar = widget.appBar;
     return Scaffold(
-      appBar: _useAppBar ? DebugAppBar(appBar: appBar) : appBar,
+      appBar: _useAppBar
+          ? DebugAppBar(
+              appBar: appBar,
+              // A themed toolbar height (64 in an app theme) overflowed the
+              // height of its preferred size (56).
+              appBarHeight: appBar == null
+                  ? null
+                  : AppBar.preferredHeightFor(context, appBar.preferredSize),
+            )
+          : appBar,
       body: widget.body,
       drawer: widget.drawer,
       floatingActionButton: widget.floatingActionButton,

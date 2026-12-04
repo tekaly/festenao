@@ -1483,6 +1483,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} may publish now'**
   String appUsersPublishGranted(String name);
+
+  /// Title of the dialog shown when the server needs a verified email (create, join, accept an invite)
+  ///
+  /// In en, this message translates to:
+  /// **'Verify your email'**
+  String get verifiedEmailRequiredTitle;
+
+  /// Message of the dialog shown when the server needs a verified email
+  ///
+  /// In en, this message translates to:
+  /// **'This needs a verified email: confirm your address with the link of a verification email, then try again.'**
+  String get verifiedEmailRequiredMessage;
+
+  /// Button opening the email verification screen (send the email again, check)
+  ///
+  /// In en, this message translates to:
+  /// **'Verify my email'**
+  String get verifiedEmailRequiredVerifyButton;
 }
 
 class _AppLocalizationsDelegate

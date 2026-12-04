@@ -1,6 +1,10 @@
 import 'package:festenao_admin_base_app/firebase/firestore_database.dart';
 import 'package:festenao_admin_base_app/sembast/projects_db.dart';
 import 'package:festenao_admin_base_app/utils/sembast_utils.dart';
+import 'package:festenao_common/api/festenao_api_client.dart'
+    show globalFestenaoApiServiceOrNull;
+import 'package:festenao_common/api/festenao_api_fs_entity_client.dart'
+    show festenaoCreateEntity;
 import 'package:festenao_common/auth/festenao_auth.dart';
 import 'package:tkcms_common/tkcms_audi.dart';
 import 'package:tkcms_common/tkcms_common.dart';
@@ -56,9 +60,13 @@ class ProjectEditScreenBloc
       var identity = firebaseIdentity;
       var userId = firebaseUser?.uid;
 
-      var projectUid = await fsDb.projectDb.createEntity(
-        userId: userId,
+      // Through the server when the app has one (its checks: a verified
+      // email, the create limit), a service account writes it.
+      var projectUid = await festenaoCreateEntity(
+        entityAccess: fsDb.projectDb,
         entity: fsProject,
+        userId: userId,
+        apiService: globalFestenaoApiServiceOrNull,
       );
       if (userId == null) {
         var newDbProject = DbProject()

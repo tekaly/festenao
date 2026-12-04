@@ -1,3 +1,4 @@
+import 'package:festenao_admin_base_app/auth/verified_email_required.dart';
 import 'package:festenao_admin_base_app/l10n/app_intl.dart';
 import 'package:festenao_admin_base_app/view/unsaved_changes_dialog.dart';
 import 'package:festenao_common/data/festenao_projects_sdb.dart';
@@ -98,7 +99,13 @@ class ProjectSdbEditScreenState
           print('error ${result.errorStackTrace}');
         }
         if (context.mounted) {
-          await muiSnack(context, 'error ${result.error}');
+          // The server wants a verified email: the dialog says so and opens
+          // the verification.
+          var error = result.error!;
+          if (!await festenaoHandleVerifiedEmailRequiredError(context, error) &&
+              context.mounted) {
+            await muiSnack(context, 'error $error');
+          }
         }
       }
     }

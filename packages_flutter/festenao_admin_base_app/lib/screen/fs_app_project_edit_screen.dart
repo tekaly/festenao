@@ -1,3 +1,4 @@
+import 'package:festenao_admin_base_app/auth/verified_email_required.dart';
 import 'package:festenao_admin_base_app/firebase/firestore_database.dart';
 import 'package:festenao_admin_base_app/l10n/app_intl.dart';
 import 'package:festenao_admin_base_app/screen/screen_import.dart';
@@ -81,7 +82,13 @@ class FsAppProjectEditScreenState
           print('error ${result.errorStackTrace}');
         }
         if (context.mounted) {
-          await muiSnack(context, 'error ${result.error}');
+          // The server wants a verified email: the dialog says so and opens
+          // the verification.
+          var error = result.error!;
+          if (!await festenaoHandleVerifiedEmailRequiredError(context, error) &&
+              context.mounted) {
+            await muiSnack(context, 'error $error');
+          }
         }
       }
     }

@@ -1,5 +1,7 @@
 import 'package:dev_test/test.dart';
 import 'package:festenao_common/api/festenao_api_client.dart';
+import 'package:festenao_common/api/festenao_api_fs_entity.dart'
+    show festenaoIsVerifiedEmailRequiredError;
 import 'package:festenao_common/auth/festenao_auth.dart';
 import 'package:festenao_common/firebase/firestore_database.dart';
 import 'package:festenao_common/src/data/firestore/firestore_doc_api.dart';
@@ -20,15 +22,28 @@ const festenaoInviteTestOtherEmail = 'other@festenao-test.local';
 /// Password of the test users.
 const festenaoInviteTestPassword = 'test1234';
 
+/// Email of a user that has not verified it, an invite reserved to it.
+const festenaoInviteTestUnverifiedEmail = 'unverified@festenao-test.local';
+
 /// Test group for the link invite reserved to an email.
 ///
 /// Covers [FestenaoApiFsEntityClient.createEntityInvite] with an email and
-/// the [FestenaoApiFsEntityClient.acceptEntityInvite] email check. The
-/// addressed email invites (`check-email-invites`...) are covered by
+/// the [FestenaoApiFsEntityClient.acceptEntityInvite] email check: the
+/// account of that email, verified. The addressed email invites
+/// (`check-email-invites`...) are covered by
 /// `festenao_email_invite_test_runner.dart`.
+///
+/// [signInVerified] signs in (creating it if needed) a user whose email is
+/// verified (`festenaoLocalAuthSignInVerified`); without it the tests
+/// accepting an invite reserved to an email are skipped.
 void testFestenaoInviteEmailGroup(
-  Future<FestenaoTestServerContext> Function() initAllContext,
-) {
+  Future<FestenaoTestServerContext> Function() initAllContext, {
+  Future<String> Function(FestenaoTestServerContext context, String email)?
+  signInVerified,
+}) {
+  var skipVerified = signInVerified == null
+      ? 'needs a verified email (no signInVerified hook)'
+      : null;
   late FestenaoTestServerContext context;
   late FestenaoApiService apiService;
   late FestenaoFirestoreDatabase fsDatabase;
@@ -44,8 +59,11 @@ void testFestenaoInviteEmailGroup(
     await context.close();
   });
 
-  /// Sign in (or up) and return the user id.
-  Future<String> signInEmail(String email) async {
+  /// Sign in (or up) a user whose email is verified, return the user id.
+  Future<String> signInEmail(String email) => signInVerified!(context, email);
+
+  /// Sign in (or up) a user whose email is not verified, return the user id.
+  Future<String> signInUnverified(String email) async {
     var userCredential = await auth.signInOrUpWithEmailAndPassword(
       email: email,
       password: festenaoInviteTestPassword,
@@ -184,7 +202,7 @@ void testFestenaoInviteEmailGroup(
 
     await tearDownEntity(entityId, [ownerUserId, invitedUserId, otherUserId]);
     await signInOwner();
-  });
+  }, skip: skipVerified);
 
   test('invite by email is not reusable', () async {
     var client = context.projectApiClient;
@@ -221,7 +239,7 @@ void testFestenaoInviteEmailGroup(
 
     await tearDownEntity(entityId, [ownerUserId, invitedUserId]);
     await signInOwner();
-  });
+  }, skip: skipVerified);
 
   test('invite without email is accepted by anyone', () async {
     var client = context.projectApiClient;
@@ -242,7 +260,8 @@ void testFestenaoInviteEmailGroup(
     );
 
     // Any user can accept it, whatever email is supplied.
-    var otherUserId = await signInEmail(festenaoInviteTestOtherEmail);
+    // Even an account whose email is not verified.
+    var otherUserId = await signInUnverified(festenaoInviteTestUnverifiedEmail);
     await client.acceptEntityInvite(entityId: entityId, inviteId: inviteId);
     expect(
       (await docApiService.cvGetDoc(
@@ -296,6 +315,41 @@ void testFestenaoInviteEmailGroup(
     );
 
     await tearDownEntity(entityId, [ownerUserId, invitedUserId]);
+    await signInOwner();
+  }, skip: skipVerified);
+
+  test('an invite reserved to an email needs it verified', () async {
+    var client = context.projectApiClient;
+    var docApiService = apiService.docApiService;
+    var entityId = 'test_invite_unverified_entity';
+    var ownerUserId = await setUpEntity(entityId);
+    var inviteId = await client.createEntityInvite(
+      entityId: entityId,
+      email: festenaoInviteTestUnverifiedEmail,
+      fsUserAccess: TkCmsFsUserAccess()..read.v = true,
+    );
+    // An account opened with that email, not verified (anyone can open
+    // one): refused, nothing granted.
+    var unverifiedUserId = await signInUnverified(
+      festenaoInviteTestUnverifiedEmail,
+    );
+    try {
+      await client.acceptEntityInvite(
+        entityId: entityId,
+        inviteId: inviteId,
+        email: festenaoInviteTestUnverifiedEmail,
+      );
+      fail('accepted');
+    } on ApiException catch (e) {
+      expect(festenaoIsVerifiedEmailRequiredError(e), isTrue, reason: '$e');
+    }
+    expect(
+      await docApiService.cvGetDoc<TkCmsFsUserAccess>(
+        fsDatabase.projectDb.fsEntityUserAccessRef(entityId, unverifiedUserId),
+      ),
+      isNull,
+    );
+    await tearDownEntity(entityId, [ownerUserId, unverifiedUserId]);
     await signInOwner();
   });
 }

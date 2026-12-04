@@ -1,4 +1,5 @@
 import 'package:festenao_admin_base_app/auth/auth.dart';
+import 'package:festenao_admin_base_app/auth/verified_email_required.dart';
 import 'package:festenao_admin_base_app/l10n/app_intl.dart';
 import 'package:festenao_admin_base_app/view/access_view.dart';
 import 'package:festenao_common/data/festenao_projects_sdb.dart';
@@ -175,7 +176,11 @@ class _ProjectSdbInviteViewScreenState
         Navigator.pop(context, ProjectSdbInviteViewResult(accepted: true));
       }
     } catch (e) {
-      if (context.mounted) {
+      // Their email to verify first (an invite reserved to an email, a
+      // server requiring it): a dialog says so and opens the verification.
+      if (context.mounted &&
+          !await festenaoHandleVerifiedEmailRequiredError(context, e) &&
+          context.mounted) {
         await muiSnack(context, 'Error: $e');
       }
     } finally {

@@ -1088,5 +1088,17 @@
         "type": "String"
       }
     }
+  },
+  "verifiedEmailRequiredTitle": "Verify your email",
+  "@verifiedEmailRequiredTitle": {
+    "description": "Title of the dialog shown when the server needs a verified email (create, join, accept an invite)"
+  },
+  "verifiedEmailRequiredMessage": "This needs a verified email: confirm your address with the link of a verification email, then try again.",
+  "@verifiedEmailRequiredMessage": {
+    "description": "Message of the dialog shown when the server needs a verified email"
+  },
+  "verifiedEmailRequiredVerifyButton": "Verify my email",
+  "@verifiedEmailRequiredVerifyButton": {
+    "description": "Button opening the email verification screen (send the email again, check)"
   }
 }
