@@ -246,6 +246,11 @@ class FileSystemExplorer {
   /// [sembastDatabaseFactory].
   final SdbFactory? sdbFactory;
 
+  /// The directory `~` stands for in a typed path ([pathOfTyped]), a path of
+  /// [fileSystem]: the user's home on the disk (`fileSystemExplorerIo`), none
+  /// by default.
+  final String? homePath;
+
   /// Explorer of [rootPath] in [fileSystem].
   FileSystemExplorer({
     required this.fileSystem,
@@ -254,6 +259,7 @@ class FileSystemExplorer {
     ObjectTypeRegistry? typeRegistry,
     this.sembastDatabaseFactory,
     this.sdbFactory,
+    this.homePath,
   }) : typeRegistry = typeRegistry ?? defaultObjectTypeRegistry;
 
   /// What a screen displays as the title.
@@ -269,6 +275,7 @@ class FileSystemExplorer {
           typeRegistry: typeRegistry,
           sembastDatabaseFactory: sembastDatabaseFactory,
           sdbFactory: sdbFactory,
+          homePath: homePath,
         );
 
   /// An explorer rooted at [path] of this one, read only when this one is.
@@ -279,6 +286,7 @@ class FileSystemExplorer {
     typeRegistry: typeRegistry,
     sembastDatabaseFactory: sembastDatabaseFactory,
     sdbFactory: sdbFactory,
+    homePath: homePath,
   );
 
   /// The path of [fileSystem] the explorer path [path] points at.
@@ -296,6 +304,51 @@ class FileSystemExplorer {
       throw FileSystemExplorerPathException(path);
     }
     return fileSystem.path.joinAll([rootPath, ...p.posix.split(normalized)]);
+  }
+
+  /// The explorer path of [fsPath], a path of [fileSystem] (what [this.fsPath]
+  /// answers), `/` separated: null when it is not [rootPath] or below it.
+  String? pathOfFsPath(String fsPath) {
+    var context = fileSystem.path;
+    var root = context.normalize(rootPath);
+    var normalized = context.normalize(fsPath);
+    if (context.equals(root, normalized)) {
+      return '';
+    }
+    if (!context.isWithin(root, normalized)) {
+      return null;
+    }
+    return context.split(context.relative(normalized, from: root)).join('/');
+  }
+
+  /// The explorer path of [text], a path a user typed while in the directory
+  /// [from] (an explorer path): null when it is outside the explorer.
+  ///
+  /// It is a path of [fileSystem] (what [fsPath] answers, a screen's title),
+  /// `~` or `~/...` below [homePath], or one relative to [from] (`sub`,
+  /// `../other`).
+  String? pathOfTyped(String text, {String from = ''}) {
+    var context = fileSystem.path;
+    var home = homePath;
+    if (home != null && text.startsWith('~')) {
+      var rest = text.substring(1);
+      if (rest.isEmpty) {
+        text = home;
+      } else if (rest.startsWith('/') || rest.startsWith(context.separator)) {
+        text = context.join(home, rest.substring(1));
+      }
+    }
+    if (!context.isAbsolute(text)) {
+      // A relative root shows relative paths: one of those first.
+      if (context.isRelative(rootPath)) {
+        var asShown = pathOfFsPath(text);
+        if (asShown != null) {
+          return asShown;
+        }
+      }
+      text = context.join(fsPath(from), text);
+    }
+    return pathOfFsPath(text);
   }
 
   /// The path [path] has in the storage below the explorer, the sandboxes

@@ -99,6 +99,61 @@ void main() {
       // A path that comes back inside is fine.
       expect(explorer.fsPath('sub/../config.json'), 'root/config.json');
     });
+
+    test('maps a path of the file system back to an explorer path', () async {
+      var explorer = await _newExplorer();
+      expect(explorer.pathOfFsPath('root'), '');
+      expect(explorer.pathOfFsPath('root/'), '');
+      expect(explorer.pathOfFsPath('root/sub/nested.json'), 'sub/nested.json');
+      expect(explorer.pathOfFsPath('root/sub/../config.json'), 'config.json');
+      expect(explorer.pathOfFsPath('outside.json'), isNull);
+      expect(explorer.pathOfFsPath('root/../outside.json'), isNull);
+      expect(explorer.pathOfFsPath('rootx/a'), isNull);
+      // Its round trip with fsPath.
+      expect(
+        explorer.pathOfFsPath(explorer.fsPath('sub/nested.json')),
+        'sub/nested.json',
+      );
+      var absolute = FileSystemExplorer(
+        fileSystem: explorer.fileSystem,
+        rootPath: '/',
+      );
+      expect(absolute.pathOfFsPath('/'), '');
+      expect(absolute.pathOfFsPath('/home/a/b'), 'home/a/b');
+    });
+
+    test('reads a typed path', () async {
+      var explorer = await _newExplorer();
+      // As a title shows it, or relative to the directory it was typed in.
+      expect(explorer.pathOfTyped('root/sub'), 'sub');
+      expect(explorer.pathOfTyped('sub'), 'sub');
+      expect(
+        explorer.pathOfTyped('nested.json', from: 'sub'),
+        'sub/nested.json',
+      );
+      expect(explorer.pathOfTyped('..', from: 'sub'), '');
+      expect(explorer.pathOfTyped('../..', from: 'sub'), isNull);
+      // No home: `~` is a name like another.
+      expect(explorer.pathOfTyped('~/a'), '~/a');
+
+      var absolute = FileSystemExplorer(
+        fileSystem: explorer.fileSystem,
+        rootPath: '/',
+        homePath: '/home/me',
+      );
+      expect(absolute.pathOfTyped('/home/me/a/'), 'home/me/a');
+      expect(absolute.pathOfTyped('b', from: 'home/me/a'), 'home/me/a/b');
+      expect(absolute.pathOfTyped('~'), 'home/me');
+      expect(absolute.pathOfTyped('~/'), 'home/me');
+      expect(absolute.pathOfTyped('~/a/b', from: 'etc'), 'home/me/a/b');
+      // Not a home: `~other` is relative.
+      expect(absolute.pathOfTyped('~other', from: 'etc'), 'etc/~other');
+      // Carried into its views.
+      expect(absolute.readOnly.pathOfTyped('~'), 'home/me');
+      expect(absolute.sub('home').pathOfTyped('~/a'), 'me/a');
+      // A home outside the explorer is outside.
+      expect(absolute.sub('etc').pathOfTyped('~'), isNull);
+    });
   });
 
   group('documents', () {

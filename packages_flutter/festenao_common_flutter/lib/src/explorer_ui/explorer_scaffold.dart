@@ -2,6 +2,7 @@ import 'package:festenao_theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'explorer_chip.dart';
+import 'explorer_editable_title.dart';
 import 'explorer_text_style.dart';
 
 /// One step of an [ExplorerBreadcrumb].
@@ -225,6 +226,11 @@ class ExplorerScaffold extends StatelessWidget {
   /// True to show the padlock of a read only view.
   final bool isReadOnly;
 
+  /// When set, a tap on the title turns it into a text field (an
+  /// [ExplorerEditableTitle]), submitted to this: true when done, false to
+  /// keep the field open.
+  final Future<bool> Function(String text)? onTitleSubmitted;
+
   /// Screen titled [title].
   const ExplorerScaffold({
     super.key,
@@ -236,12 +242,15 @@ class ExplorerScaffold extends StatelessWidget {
     this.statusBar,
     this.floatingActionButton,
     this.isReadOnly = false,
+    this.onTitleSubmitted,
   });
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(title, overflow: TextOverflow.fade, softWrap: false),
+      title: onTitleSubmitted == null
+          ? Text(title, overflow: TextOverflow.fade, softWrap: false)
+          : ExplorerEditableTitle(text: title, onSubmitted: onTitleSubmitted!),
       actions: [
         if (stateChip != null) ...[stateChip!, const SizedBox(width: 8)],
         if (isReadOnly) ...[

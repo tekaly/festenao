@@ -1,4 +1,5 @@
 import 'package:festenao_common_flutter/file_system_explorer_flutter.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fs_shim/fs_memory.dart';
 import 'package:idb_shim/sdb.dart';
@@ -130,6 +131,74 @@ void main() {
       expect(find.text('nested.json'), findsOneWidget);
       expect(find.text('config.json'), findsNothing);
     });
+
+    _testWidgets(
+      'the title is the path, a tap makes it a field to go to another',
+      (tester) async {
+        var fileSystem = await _newFileSystem();
+        await fileSystem.file('root/sub/nested.json').create(recursive: true);
+        await fileSystem.file('root/sub/nested.json').writeAsString('{}');
+        var explorer = FileSystemExplorer(
+          fileSystem: fileSystem,
+          rootPath: 'root',
+        );
+        await _pump(tester, explorer);
+        Finder titleField() => find.descendant(
+          of: find.byType(AppBar),
+          matching: find.byType(TextField),
+        );
+        expect(titleField(), findsNothing);
+
+        // A tap: the field, its text selected, a copy button.
+        await tester.tap(find.byType(ExplorerEditableTitle));
+        await _settle(tester);
+        expect(titleField(), findsOneWidget);
+        var field = tester.widget<TextField>(titleField());
+        expect(field.controller!.text, 'root');
+        expect(field.controller!.selection.end, 'root'.length);
+        expect(find.byTooltip('Copy'), findsOneWidget);
+
+        // Nothing there: the field stays open.
+        await tester.enterText(titleField(), 'root/missing');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await _settle(tester);
+        expect(find.text('Not found: root/missing'), findsOneWidget);
+        expect(titleField(), findsOneWidget);
+
+        // A directory, relative to the one listed.
+        await tester.enterText(titleField(), 'sub');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await _settle(tester);
+        expect(find.text('nested.json'), findsOneWidget);
+        expect(find.text('root/sub'), findsOneWidget);
+
+        // Escape closes the field unchanged.
+        await tester.tap(find.text('root/sub'));
+        await _settle(tester);
+        await tester.enterText(titleField(), 'elsewhere');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _settle(tester);
+        expect(titleField(), findsNothing);
+        expect(find.text('root/sub'), findsOneWidget);
+
+        // Back comes back to the root.
+        await tester.pageBack();
+        await _settle(tester);
+        expect(find.text('config.json'), findsOneWidget);
+
+        // A file opens above its directory.
+        await tester.tap(find.byType(ExplorerEditableTitle));
+        await _settle(tester);
+        await tester.enterText(titleField(), 'root/sub/nested.json');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await _settle(tester);
+        expect(find.byType(FileSystemExplorerScreen), findsNothing);
+        await tester.pageBack();
+        await _settle(tester);
+        expect(find.text('nested.json'), findsOneWidget);
+        expect(find.text('root/sub'), findsOneWidget);
+      },
+    );
 
     _testWidgets('creates a folder and a json file', (tester) async {
       var explorer = FileSystemExplorer(

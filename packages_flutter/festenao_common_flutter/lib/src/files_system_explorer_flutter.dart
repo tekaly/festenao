@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:festenao_common/data/object_editor.dart';
 import 'package:festenao_common/fs/file_system_explorer.dart';
 import 'package:flutter/services.dart';
@@ -77,6 +79,12 @@ String fileSystemFormatSize(int? size) {
 /// Tapping an entry opens what it holds: a directory lists in turn, a json or
 /// yaml document opens in the object editor, a sembast or sdb database file
 /// opens in the object explorer, a text file opens in a text editor.
+///
+/// The title is the path of the directory in the file system: a tap turns
+/// it into a field, to copy it, or to type or paste another path (absolute,
+/// `~/...` when the explorer has a home, or relative to this directory) and
+/// go there, a file opening above its directory
+/// (`FileSystemExplorer.pathOfTyped`).
 ///
 /// A read only explorer hides every write action, so
 /// `explorer.readOnly` is all it takes to make this a viewer.
@@ -653,7 +661,7 @@ class _FileSystemExplorerScreenState extends State<FileSystemExplorerScreen> {
   }
 
   /// How deep in the tree this screen sits.
-  int get _depth => path.isEmpty ? 0 : path.split('/').length;
+  int get _depth => _depthOf(path);
 
   /// Goes back up to [target] segments deep.
   ///
@@ -696,9 +704,61 @@ class _FileSystemExplorerScreenState extends State<FileSystemExplorerScreen> {
   List<ExplorerCrumb> get _crumbs =>
       ExplorerBreadcrumb.ofPath(path, root: explorer.title, onTap: _goUp);
 
+  /// Goes to the path typed in the title: a directory is pushed above this
+  /// screen (back comes back here), a file opened above its directory.
+  ///
+  /// False, saying why, when there is nothing there: the title stays a field.
+  Future<bool> _goToTyped(String text) async {
+    if (text.isEmpty) {
+      return false;
+    }
+    var target = explorer.pathOfTyped(text, from: path);
+    if (target == null) {
+      _snack('Not in ${explorer.title}: $text');
+      return false;
+    }
+    if (target == path) {
+      return true;
+    }
+    FileSystemEntry? entry;
+    try {
+      entry = await explorer.entry(target);
+    } catch (e) {
+      _snack('$e');
+      return false;
+    }
+    if (!mounted) {
+      return true;
+    }
+    if (entry == null) {
+      _snack('Not found: $text');
+      return false;
+    }
+    var navigator = Navigator.of(context);
+    // A chain of its own: its breadcrumb never pops this screen.
+    Route<String> chainRoute(String path) =>
+        _chainRoute(path, baseDepth: _depthOf(path));
+    if (entry.isDirectory) {
+      unawaited(navigator.push<String>(chainRoute(target)));
+    } else {
+      var index = target.lastIndexOf('/');
+      var parent = index < 0 ? '' : target.substring(0, index);
+      if (parent != path) {
+        unawaited(navigator.push<String>(chainRoute(parent)));
+      }
+      unawaited(_open(entry));
+    }
+    return true;
+  }
+
+  /// How deep [path] sits.
+  static int _depthOf(String path) => path.isEmpty ? 0 : path.split('/').length;
+
   @override
   Widget build(BuildContext context) => ExplorerScaffold(
-    title: widget.pickerTitle ?? (path.isEmpty ? explorer.title : path),
+    // The path of the file system, to copy or replace: `/home/...`, `C:\...`.
+    title: widget.pickerTitle ?? explorer.fsPath(path),
+    onTitleSubmitted: widget.isPicker ? null : _goToTyped,
     isReadOnly: isReadOnly,
     crumbs: _crumbs,
     actions: [
