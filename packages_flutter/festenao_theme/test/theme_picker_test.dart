@@ -120,6 +120,41 @@ void main() {
     expect(built, contains('${controller.presets[1].id}|light'));
   });
 
+  testWidgets('no mode: the app keeps its own brightness', (tester) async {
+    var controller = _controller();
+    // The app draws dark itself, the controller's mode being light.
+    controller.selectMode(ThemeMode.light);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: controller.darkTheme,
+        home: Scaffold(
+          body: ListView(
+            children: [
+              FestenaoThemeTile(controller: controller, showMode: false),
+            ],
+          ),
+        ),
+      ),
+    );
+    Brightness previewBrightness() => tester
+        .widget<FestenaoThemePreview>(find.byType(FestenaoThemePreview).first)
+        .brightness;
+    expect(find.byKey(const ValueKey('festenao_theme_mode')), findsNothing);
+    expect(find.byKey(const ValueKey('festenao_theme_next')), findsOneWidget);
+    expect(previewBrightness(), Brightness.dark);
+
+    await tester.tap(find.byKey(const ValueKey('festenao_theme_tile')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('festenao_theme_grid')), findsOneWidget);
+    expect(find.byKey(const ValueKey('festenao_theme_modes')), findsNothing);
+    expect(previewBrightness(), Brightness.dark);
+    var last = controller.presets.last;
+    await tester.tap(find.byKey(ValueKey('festenao_theme_${last.id}')));
+    await tester.pumpAndSettle();
+    expect(controller.preset.id, last.id);
+    expect(controller.mode, ThemeMode.light);
+  });
+
   group('the app default', () {
     var presets = festenaoThemePresets.take(4).toList();
     var appDefault = presets[2];

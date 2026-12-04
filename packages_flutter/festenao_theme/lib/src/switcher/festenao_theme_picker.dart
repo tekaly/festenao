@@ -199,10 +199,24 @@ Brightness festenaoBrightnessOf(BuildContext context, ThemeMode mode) =>
       ThemeMode.system => MediaQuery.platformBrightnessOf(context),
     };
 
+/// The brightness the previews of a tile or a picker show: the one of
+/// [mode] when it shows the mode, else the one the app draws.
+Brightness _previewBrightnessOf(
+  BuildContext context,
+  ThemeMode mode, {
+  required bool showMode,
+}) => showMode
+    ? festenaoBrightnessOf(context, mode)
+    : Theme.of(context).brightness;
+
 /// The theme in a settings page, one widget: a preview of the current
 /// theme, its name and mode, a button to the next theme (cycling in
 /// place), one to the next mode (system, light, dark); a tap opens the full
 /// screen picker ([FestenaoThemePickerScreen], in [layout]).
+///
+/// An app keeping its own light and dark setting hides the mode
+/// ([showMode] false): no mode button here nor in the picker, the previews
+/// in the brightness the app draws.
 class FestenaoThemeTile extends StatelessWidget {
   /// The controller, the scope's one when null.
   final FestenaoThemeController? controller;
@@ -216,6 +230,10 @@ class FestenaoThemeTile extends StatelessWidget {
   /// The layout of the picker opened.
   final FestenaoThemePickerLayout layout;
 
+  /// Whether the mode (system, light, dark) is offered, here and in the
+  /// picker; true by default.
+  final bool showMode;
+
   /// The tile.
   const FestenaoThemeTile({
     super.key,
@@ -223,6 +241,7 @@ class FestenaoThemeTile extends StatelessWidget {
     this.texts,
     this.previewContent,
     this.layout = FestenaoThemePickerLayout.grid,
+    this.showMode = true,
   });
 
   @override
@@ -245,6 +264,7 @@ class FestenaoThemeTile extends StatelessWidget {
             texts: texts,
             previewContent: previewContent,
             layout: layout,
+            showMode: showMode,
           ),
           child: Padding(
             padding: const EdgeInsets.all(4),
@@ -252,7 +272,11 @@ class FestenaoThemeTile extends StatelessWidget {
               children: [
                 FestenaoThemePreview(
                   preset: preset,
-                  brightness: festenaoBrightnessOf(context, mode),
+                  brightness: _previewBrightnessOf(
+                    context,
+                    mode,
+                    showMode: showMode,
+                  ),
                   width: 64,
                   content: previewContent,
                   controller: controller,
@@ -297,12 +321,13 @@ class FestenaoThemeTile extends StatelessWidget {
                         icon: const Icon(Icons.autorenew_rounded),
                         onPressed: controller.nextPreset,
                       ),
-                    IconButton(
-                      key: const ValueKey('festenao_theme_mode'),
-                      tooltip: texts.modeLabel(mode),
-                      icon: Icon(festenaoThemeModeIcon(mode)),
-                      onPressed: controller.nextMode,
-                    ),
+                    if (showMode)
+                      IconButton(
+                        key: const ValueKey('festenao_theme_mode'),
+                        tooltip: texts.modeLabel(mode),
+                        icon: Icon(festenaoThemeModeIcon(mode)),
+                        onPressed: controller.nextMode,
+                      ),
                   ],
                 ),
               ],
@@ -315,13 +340,15 @@ class FestenaoThemeTile extends StatelessWidget {
 }
 
 /// Opens the full screen theme picker of [controller] (the scope's one
-/// when null).
+/// when null); [showMode] false hides the mode
+/// ([FestenaoThemePickerScreen.showMode]).
 Future<void> festenaoShowThemePicker(
   BuildContext context, {
   FestenaoThemeController? controller,
   FestenaoThemeSwitcherTexts? texts,
   FestenaoThemePreviewBuilder? previewContent,
   FestenaoThemePickerLayout layout = FestenaoThemePickerLayout.grid,
+  bool showMode = true,
 }) {
   controller ??= FestenaoThemeController.of(context);
   return Navigator.of(context).push(
@@ -331,6 +358,7 @@ Future<void> festenaoShowThemePicker(
         texts: texts,
         previewContent: previewContent,
         layout: layout,
+        showMode: showMode,
       ),
     ),
   );
@@ -351,6 +379,11 @@ class FestenaoThemePickerScreen extends StatefulWidget {
   /// A grid of every theme, or a carousel.
   final FestenaoThemePickerLayout layout;
 
+  /// Whether the mode (system, light, dark) is offered on top; true by
+  /// default. False for an app keeping its own light and dark setting: the
+  /// previews then show the brightness the app draws.
+  final bool showMode;
+
   /// The picker.
   const FestenaoThemePickerScreen({
     super.key,
@@ -358,6 +391,7 @@ class FestenaoThemePickerScreen extends StatefulWidget {
     this.texts,
     this.previewContent,
     this.layout = FestenaoThemePickerLayout.grid,
+    this.showMode = true,
   });
 
   @override
@@ -388,29 +422,36 @@ class _FestenaoThemePickerScreenState extends State<FestenaoThemePickerScreen> {
       listenable: _controller,
       builder: (context, _) {
         var mode = _controller.mode;
-        var brightness = festenaoBrightnessOf(context, mode);
+        var brightness = _previewBrightnessOf(
+          context,
+          mode,
+          showMode: widget.showMode,
+        );
         return Scaffold(
           appBar: AppBar(title: Text(texts.theme)),
           body: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                child: SegmentedButton<ThemeMode>(
-                  key: const ValueKey('festenao_theme_modes'),
-                  showSelectedIcon: false,
-                  segments: [
-                    for (var mode in ThemeMode.values)
-                      ButtonSegment(
-                        value: mode,
-                        icon: Icon(festenaoThemeModeIcon(mode)),
-                        label: Text(texts.modeLabel(mode)),
-                      ),
-                  ],
-                  selected: {mode},
-                  onSelectionChanged: (selection) =>
-                      _controller.selectMode(selection.single),
-                ),
-              ),
+              if (widget.showMode)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  child: SegmentedButton<ThemeMode>(
+                    key: const ValueKey('festenao_theme_modes'),
+                    showSelectedIcon: false,
+                    segments: [
+                      for (var mode in ThemeMode.values)
+                        ButtonSegment(
+                          value: mode,
+                          icon: Icon(festenaoThemeModeIcon(mode)),
+                          label: Text(texts.modeLabel(mode)),
+                        ),
+                    ],
+                    selected: {mode},
+                    onSelectionChanged: (selection) =>
+                        _controller.selectMode(selection.single),
+                  ),
+                )
+              else
+                const SizedBox(height: 4),
               Expanded(
                 child: switch (widget.layout) {
                   FestenaoThemePickerLayout.grid => _grid(brightness),
