@@ -1,0 +1,22 @@
+name: festenao_form
+description: >-
+  Forms (tkform), pure Dart: the definition of a form and its typed
+  questions, the "show when" conditions, the validation of answers shared
+  by the player and the server, and the controller of a player.
+version: 0.1.0
+publish_to: none
+
+resolution: workspace
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+  cv: ">=1.1.11"
+
+dev_dependencies:
+  test: ">=1.31.0"
+  tekartik_lints:
+    git:
+      url: https://github.com/tekartik/common.dart
+      path: packages/lints
+    version: '>=0.1.0'

@@ -1,0 +1,38 @@
+name: festenao_form_funi
+description: >-
+  The player of a festenao form (festenao_form) drawn with funi_ui widgets:
+  the same code in a Flutter app (funi_ui_flutter) and as a light html page
+  (funi_ui_jaspr). Experimental, as funi is.
+version: 0.1.0
+publish_to: none
+
+# Not a member of the festenao workspace: funi and its jaspr renderer have
+# their own constraints (a jaspr beta).
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+  festenao_form:
+    git:
+      url: https://github.com/tekaly/festenao
+      path: packages/festenao_form
+    version: '>=0.1.0'
+  funi_ui:
+    git:
+      url: https://github.com/tekaly/funi
+      path: funi_ui
+
+dev_dependencies:
+  test: ">=1.31.0"
+  cv: ">=1.1.11"
+  funi_ui_jaspr:
+    git:
+      url: https://github.com/tekaly/funi
+      path: funi_ui_jaspr
+  jaspr: ">=0.24.0-beta.0"
+  jaspr_test: ">=0.24.0-beta.0"
+  tekartik_lints:
+    git:
+      url: https://github.com/tekartik/common.dart
+      path: packages/lints
+    version: '>=0.1.0'

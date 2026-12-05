@@ -1,0 +1,40 @@
+name: form_player_jaspr_app
+description: >-
+  The funi form player (festenao_form_funi) as an html page, run by jaspr
+  (client mode): the demo form, one question per screen, or on one page
+  with `?layout=page`.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+  # A caret: `jaspr build` refuses a constraint allowing the next minor.
+  jaspr: ^0.24.0-beta.0
+  festenao_form:
+    git:
+      url: https://github.com/tekaly/festenao
+      path: packages/festenao_form
+  festenao_form_funi:
+    path: ../..
+  funi_ui:
+    git:
+      url: https://github.com/tekaly/funi
+      path: funi_ui
+  funi_ui_jaspr:
+    git:
+      url: https://github.com/tekaly/funi
+      path: funi_ui_jaspr
+
+dev_dependencies:
+  build_runner: ">=2.15.1"
+  build_web_compilers: ">=4.8.11"
+  jaspr_builder: ">=0.24.0-beta.0"
+  jaspr_cli: ">=0.24.0-beta.0"
+  tekartik_lints:
+    git:
+      url: https://github.com/tekartik/common.dart
+      path: packages/lints
+
+jaspr:
+  mode: client
