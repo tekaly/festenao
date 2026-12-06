@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:festenao_form/festenao_form.dart';
 import 'package:festenao_form_common/festenao_form_common.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import 'form_builder_strings.dart';
 import 'form_builder_views.dart';
@@ -106,6 +108,12 @@ class FormScreen extends StatefulWidget {
   /// popped when null.
   final VoidCallback? onDeleted;
 
+  /// The address of the form on the page its respondents open (the page of
+  /// the forms, `/f/<project>/<form>` on its hosts): the settings show it,
+  /// with a copy action and its QR code. None shown when null (no page
+  /// serves the forms of the app).
+  final Uri? publicUri;
+
   /// The read view of the form [formId] of [catalog].
   const FormScreen({
     super.key,
@@ -114,6 +122,7 @@ class FormScreen extends StatefulWidget {
     this.apiClient,
     this.leading,
     this.onDeleted,
+    this.publicUri,
   });
 
   @override
@@ -327,6 +336,63 @@ class _FormScreenState extends State<FormScreen>
     );
   }
 
+  /// The address of the form [uri], copied or shown as a QR code; a note
+  /// while the form is not open ([status]).
+  Widget _linkSection(BuildContext context, Uri uri, String status) {
+    var strings = _strings;
+    var theme = Theme.of(context);
+    var link = uri.toString();
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(strings.formLink, style: theme.textTheme.labelMedium),
+          const SizedBox(height: 4),
+          SelectableText(
+            link,
+            key: const ValueKey('form_link'),
+            style: theme.textTheme.bodyLarge,
+          ),
+          if (status != formStatusOpen)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                strings.formLinkNotOpen,
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton.icon(
+                key: const ValueKey('form_link_copy'),
+                onPressed: () async {
+                  var messenger = ScaffoldMessenger.of(context);
+                  await Clipboard.setData(ClipboardData(text: link));
+                  messenger.showSnackBar(
+                    SnackBar(content: Text(strings.formLinkCopied)),
+                  );
+                },
+                icon: const Icon(Icons.copy_rounded),
+                label: Text(strings.formLinkCopy),
+              ),
+              TextButton.icon(
+                key: const ValueKey('form_link_qr'),
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (context) => _FormLinkQrDialog(link: link),
+                ),
+                icon: const Icon(Icons.qr_code_rounded),
+                label: Text(strings.formLinkQr),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _settingsTab(BuildContext context, SdbForm form) {
     var strings = _strings;
     var theme = Theme.of(context);
@@ -385,6 +451,8 @@ class _FormScreenState extends State<FormScreen>
                 style: theme.textTheme.bodySmall,
               ),
             ),
+          if (widget.publicUri case var uri?)
+            _linkSection(context, uri, status),
           const SizedBox(height: 8),
           FormIssuesView(issues: issues),
           row(strings.name, form.name.v),
@@ -405,6 +473,41 @@ class _FormScreenState extends State<FormScreen>
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The QR code of the [link] of a form, its text under it.
+class _FormLinkQrDialog extends StatelessWidget {
+  final String link;
+
+  const _FormLinkQrDialog({required this.link});
+
+  @override
+  Widget build(BuildContext context) {
+    var strings = FormBuilderStrings.of(context);
+    return AlertDialog(
+      title: Text(strings.formLinkQr),
+      content: SizedBox(
+        width: 260,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ColoredBox(
+              color: Colors.white,
+              child: QrImageView(data: link, size: 240),
+            ),
+            const SizedBox(height: 8),
+            SelectableText(link, style: const TextStyle(fontSize: 12)),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(strings.close),
+        ),
+      ],
     );
   }
 }

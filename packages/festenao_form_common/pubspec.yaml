@@ -24,6 +24,12 @@ dependencies:
       url: https://github.com/tekaly/festenao
       path: packages/festenao_form
     version: '>=0.1.0'
+  # The cv documents of the results (pure: the client side compiles for a
+  # page).
+  tekartik_app_cv_firestore:
+    git:
+      url: https://github.com/tekartik/app_common_utils.dart
+      path: app_cv_firestore
   # The server reads one form in the synced tree of a project.
   tekaly_sdb_synced:
     git:

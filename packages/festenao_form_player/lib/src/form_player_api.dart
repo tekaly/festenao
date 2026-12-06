@@ -1,0 +1,225 @@
+import 'package:festenao_form/festenao_form.dart';
+import 'package:festenao_form_common/festenao_form_api.dart'
+    show
+        ApiFormAddEntryResult,
+        ApiFormGetResult,
+        FormApiClient,
+        initFormApiBuilders;
+import 'package:festenao_form_funi/demo.dart';
+import 'package:tekartik_http/http.dart' show HttpClientFactory;
+import 'package:tkcms_common/tkcms_api.dart'
+    show ApiException, TkCmsApiServiceBaseV2, apiVersion2;
+
+import 'form_player_config.dart';
+
+/// The form a page asks for does not exist, or is a draft (the server
+/// answers both the same way).
+class FormPlayerNotFoundException implements Exception {
+  /// The project asked for.
+  final String projectId;
+
+  /// The form asked for.
+  final String formId;
+
+  /// No form [formId] in the project [projectId].
+  FormPlayerNotFoundException({required this.projectId, required this.formId});
+
+  @override
+  String toString() => 'FormPlayerNotFoundException($projectId, $formId)';
+}
+
+/// The server of the page: reads a form, takes its answers. Any other
+/// failure (the network, the server) is thrown as is: the page offers to
+/// try again.
+abstract class FormPlayerApi {
+  /// The form [formId] of the project [projectId]: whether it takes answers
+  /// and its definition (without its questions when closed). Throws a
+  /// [FormPlayerNotFoundException] when there is none.
+  Future<ApiFormGetResult> getForm({
+    required String projectId,
+    required String formId,
+  });
+
+  /// Sends [answers] to the form [formId] of the project [projectId], played
+  /// at its version [formVersion], by the respondent [uid] (an id the device
+  /// keeps) at [userTimestamp]. Sent again with the same [uid] and
+  /// [userTimestamp], it stays one entry.
+  ///
+  /// The result holds the entry id, or the answers refused when the form
+  /// changed meanwhile (`ApiFormAddEntryResultExt.isStored` false).
+  Future<ApiFormAddEntryResult> addEntry({
+    required String projectId,
+    required String formId,
+    required String uid,
+    required DateTime userTimestamp,
+    required List<CvFormAnswer> answers,
+    int? formVersion,
+  });
+}
+
+/// The form api of a festenao server ([FormApiClient] over the http
+/// `command` function of [FormPlayerConfig.apiUri]): no user, no Firebase,
+/// what an anonymous respondent needs.
+class FormPlayerApiClient implements FormPlayerApi {
+  /// The api service, plain http.
+  final TkCmsApiServiceBaseV2 apiService;
+
+  /// The data id of the forms in a project, `form` when null.
+  final String? dataId;
+
+  /// The api of the server of [config], through [httpClientFactory] (the
+  /// browser's in a page).
+  FormPlayerApiClient({
+    required FormPlayerConfig config,
+    required HttpClientFactory httpClientFactory,
+  }) : this.service(
+         apiService: TkCmsApiServiceBaseV2(
+           httpClientFactory: httpClientFactory,
+           apiVersion: apiVersion2,
+           httpsApiUri: config.apiUri,
+           app: config.app,
+         ),
+         dataId: config.dataId,
+       );
+
+  /// The form api through [apiService] (its app is the one of the
+  /// requests), the forms in [dataId].
+  FormPlayerApiClient.service({required this.apiService, this.dataId}) {
+    initFormApiBuilders();
+  }
+
+  FormApiClient _client(String projectId) => FormApiClient(
+    apiService: apiService,
+    projectId: projectId,
+    dataId: dataId,
+  );
+
+  @override
+  Future<ApiFormGetResult> getForm({
+    required String projectId,
+    required String formId,
+  }) async {
+    try {
+      return await _client(projectId).getForm(formId);
+    } on ApiException catch (e) {
+      if (e.error?.code.v == 'not-found') {
+        throw FormPlayerNotFoundException(projectId: projectId, formId: formId);
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<ApiFormAddEntryResult> addEntry({
+    required String projectId,
+    required String formId,
+    required String uid,
+    required DateTime userTimestamp,
+    required List<CvFormAnswer> answers,
+    int? formVersion,
+  }) => _client(projectId).addEntry(
+    formId: formId,
+    uid: uid,
+    userTimestamp: userTimestamp,
+    answers: answers,
+    formVersion: formVersion,
+  );
+}
+
+/// The project of the demo forms ([FormPlayerApiDemo]).
+const formPlayerDemoProjectId = 'demo';
+
+/// The demo form, one question per screen: `/f/demo/demo`.
+const formPlayerDemoFormId = 'demo';
+
+/// The demo form on one page: `/f/demo/page`.
+const formPlayerDemoPageFormId = 'page';
+
+/// The demo form, closed: `/f/demo/closed`.
+const formPlayerDemoClosedFormId = 'closed';
+
+/// The ids of the demo forms, in the order the page lists them.
+const formPlayerDemoFormIds = [
+  formPlayerDemoFormId,
+  formPlayerDemoPageFormId,
+  formPlayerDemoClosedFormId,
+];
+
+/// A server in memory holding the demo forms of the project
+/// [formPlayerDemoProjectId] ([formPlayerDemoFormIds]): the page without a
+/// server, to try it or debug it. It checks the answers as a server does
+/// and keeps them ([entries]).
+class FormPlayerApiDemo implements FormPlayerApi {
+  /// How long each call waits, as a network would.
+  final Duration delay;
+
+  /// The answers taken, in order.
+  final entries = <List<CvFormAnswer>>[];
+
+  /// The demo server, answering after [delay].
+  FormPlayerApiDemo({this.delay = const Duration(milliseconds: 300)}) {
+    initFormBuilders();
+    initFormApiBuilders();
+  }
+
+  /// The demo form [formId], at version 1; null when there is none.
+  CvFormDefinition? _form(String formId) {
+    var form = switch (formId) {
+      formPlayerDemoFormId => formPlayerDemoForm(),
+      formPlayerDemoPageFormId => formPlayerDemoForm(layout: formLayoutPage),
+      formPlayerDemoClosedFormId =>
+        formPlayerDemoForm()..status.v = formStatusClosed,
+      _ => null,
+    };
+    return form
+      ?..status.v ??= formStatusOpen
+      ..version.v = 1;
+  }
+
+  Future<void> _wait() =>
+      delay == Duration.zero ? Future<void>.value() : Future.delayed(delay);
+
+  @override
+  Future<ApiFormGetResult> getForm({
+    required String projectId,
+    required String formId,
+  }) async {
+    await _wait();
+    var form = projectId == formPlayerDemoProjectId ? _form(formId) : null;
+    if (form == null) {
+      throw FormPlayerNotFoundException(projectId: projectId, formId: formId);
+    }
+    var open = form.effectiveStatus == formStatusOpen;
+    if (!open) {
+      // As the server: the texts of a closed form, not its questions.
+      form.questions.clear();
+    }
+    return ApiFormGetResult()
+      ..open.v = open
+      ..form.v = form;
+  }
+
+  @override
+  Future<ApiFormAddEntryResult> addEntry({
+    required String projectId,
+    required String formId,
+    required String uid,
+    required DateTime userTimestamp,
+    required List<CvFormAnswer> answers,
+    int? formVersion,
+  }) async {
+    await _wait();
+    var form = projectId == formPlayerDemoProjectId ? _form(formId) : null;
+    if (form == null || form.effectiveStatus != formStatusOpen) {
+      throw StateError('The demo form $projectId/$formId takes no answers');
+    }
+    var checked = formValidateAnswers(form, answers);
+    if (checked.errors.isNotEmpty) {
+      throw StateError('Refused answers ${checked.errors}');
+    }
+    entries.add(checked.answers);
+    return ApiFormAddEntryResult()
+      ..entryId.v = 'demo_${entries.length}'
+      ..formVersion.v = form.version.v;
+  }
+}

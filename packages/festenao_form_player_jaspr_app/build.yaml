@@ -1,0 +1,7 @@
+# Fine dart2js modules (one per library cycle): a package the page uses for
+# one pure library is not refused for another, never reached, importing
+# dart:io (build_web_compilers checks each module).
+global_options:
+  build_web_compilers:dart2js_modules:
+    options:
+      strategy: fine

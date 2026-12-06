@@ -2,8 +2,10 @@ import 'package:festenao_common/festenao_sdb.dart';
 import 'package:festenao_form/festenao_form.dart';
 import 'package:festenao_form_common/festenao_form_common.dart';
 import 'package:festenao_form_flutter/festenao_form_flutter.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import 'src/form_builder_fixtures.dart';
 
@@ -205,6 +207,68 @@ void main() {
     await tester.runAsync(() async => stored = await catalog.getForm(formId));
     expect(stored!.version.v, 4);
     expect(stored!.question('seats')!.text.v, 'Free seats in your car');
+    await _closeCatalog(tester, catalog);
+  });
+
+  testWidgets('its link: a note until open, copied, its QR code', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    var catalog = await _openCatalog(tester, 'link.db');
+    late String formId;
+    await tester.runAsync(() async {
+      formId = (await catalog.addForm(formBuilderTestRidesForm())).id;
+    });
+    var link = Uri.parse('https://forms.test/f/p1/$formId');
+    await tester.pumpWidget(
+      _app(FormScreen(catalog: catalog, formId: formId, publicUri: link)),
+    );
+    await _pumpUntil(tester, find.text('Settings'));
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    var strings = const FormBuilderStrings('en');
+    expect(find.text(link.toString()), findsOneWidget);
+    // A draft: the link answers once open.
+    expect(find.text(strings.formLinkNotOpen), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('form_open')));
+    await _pumpUntil(tester, find.byKey(const ValueKey('form_close')));
+    expect(find.text(strings.formLinkNotOpen), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('form_link_copy')));
+    await tester.pump();
+    expect(copied, link.toString());
+    expect(find.text(strings.formLinkCopied), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('form_link_qr')));
+    await tester.pumpAndSettle();
+    expect(find.byType(QrImageView), findsOneWidget);
+    await tester.tap(find.text(strings.close));
+    await tester.pumpAndSettle();
+    expect(find.byType(QrImageView), findsNothing);
+
+    // Without page: no link.
+    await tester.pumpWidget(_app(FormScreen(catalog: catalog, formId: formId)));
+    await _pumpUntil(tester, find.text('Settings'));
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('form_link')), findsNothing);
     await _closeCatalog(tester, catalog);
   });
 

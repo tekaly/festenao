@@ -1,0 +1,3 @@
+/build/
+# The root .gitignore ignores every web folder.
+!/web/

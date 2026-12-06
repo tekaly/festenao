@@ -142,6 +142,24 @@ class FormBuilderStrings {
     ),
   };
 
+  /// The address of the form its respondents open.
+  String get formLink => _t('Link of the form', 'Lien du formulaire');
+
+  /// The link of a form not open yet, or closed.
+  String get formLinkNotOpen => _t(
+    'Answers are taken once the form is open.',
+    'Les réponses sont prises une fois le formulaire ouvert.',
+  );
+
+  /// The action copying the link.
+  String get formLinkCopy => _t('Copy the link', 'Copier le lien');
+
+  /// The link was copied.
+  String get formLinkCopied => _t('Link copied', 'Lien copié');
+
+  /// The action showing the QR code of the link.
+  String get formLinkQr => _t('QR code', 'QR code');
+
   /// The action opening a form.
   String get openForm => _t('Open the form', 'Ouvrir le formulaire');
 

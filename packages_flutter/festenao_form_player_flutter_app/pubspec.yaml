@@ -1,0 +1,40 @@
+name: festenao_form_player_flutter_app
+description: >-
+  The public page of the festenao forms (festenao_form_player) run by
+  Flutter: the host target to develop and debug it (hot reload, DevTools).
+  The page shipped is festenao_form_player_jaspr_app.
+publish_to: none
+version: 0.1.0
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  festenao_form_player:
+    path: ../../packages/festenao_form_player
+  funi_ui_flutter:
+    git:
+      url: https://github.com/tekaly/funi
+      path: funi_ui_flutter
+  # The http client of the platform (the api of the server).
+  tekartik_app_http:
+    git:
+      url: https://github.com/tekartik/app_common_utils.dart
+      path: app_http
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  dev_build: ">=1.2.0"
+  funi_ui:
+    git:
+      url: https://github.com/tekaly/funi
+      path: funi_ui
+  tekartik_lints_flutter:
+    git:
+      url: https://github.com/tekartik/common_flutter.dart
+      path: packages/lints_flutter
+
+flutter:
+  uses-material-design: true

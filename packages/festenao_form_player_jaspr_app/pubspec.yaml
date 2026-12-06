@@ -1,0 +1,48 @@
+name: festenao_form_player_jaspr_app
+description: >-
+  The public page of the festenao forms (festenao_form_player) as html, run
+  by jaspr (client mode): `/f/<project>/<form>`. Its server is written in
+  the page by its build (`tool/build.dart --api <url> --app <app>`); a page
+  without one shows the demo forms.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+  # A caret: `jaspr build` refuses a constraint allowing the next minor.
+  jaspr: ^0.24.0-beta.0
+  festenao_form_player:
+    path: ../festenao_form_player
+  funi_ui:
+    git:
+      url: https://github.com/tekaly/funi
+      path: funi_ui
+  funi_ui_jaspr:
+    git:
+      url: https://github.com/tekaly/funi
+      path: funi_ui_jaspr
+  # The http client of the browser (the api of the server).
+  tekartik_http_browser:
+    git:
+      url: https://github.com/tekartik/http.dart
+      path: http_browser
+  # The page: its metas, its local storage.
+  universal_web: ">=1.1.0"
+
+dev_dependencies:
+  args: ">=2.7.0"
+  build_runner: ">=2.15.1"
+  build_web_compilers: ">=4.8.11"
+  dev_build: ">=1.2.0"
+  jaspr_builder: ">=0.24.0-beta.0"
+  jaspr_cli: ">=0.24.0-beta.0"
+  path: ">=1.9.1"
+  tekartik_lints:
+    git:
+      url: https://github.com/tekartik/common.dart
+      path: packages/lints
+
+jaspr:
+  mode: client

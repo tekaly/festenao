@@ -44,6 +44,7 @@ dependencies:
     git:
       url: https://github.com/tekaly/funi
       path: funi_ui_flutter
+  qr_flutter: ">=4.1.0"
 
 dev_dependencies:
   flutter_test:
