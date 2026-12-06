@@ -175,14 +175,26 @@ class AdminExportEditScreenBloc
     }
 
     var syncedDb = await _dbBloc.grabSyncedDb();
+
+    /// The export files and metas are revalidated on each read (`no-cache`,
+    /// not the Storage default of an hour): a meta changes at each publish,
+    /// and an export file name holds no source version, a source reset
+    /// rewrites it.
+    SyncedDbStorageExportContext storageExportContext({
+      String? metaBasenameSuffix,
+    }) => SyncedDbStorageExportContext(
+      storage: projectContext.storage,
+      bucketName: projectContext.storageBucket,
+      rootPath: exportStorageDirPath,
+      metaBasenameSuffix: metaBasenameSuffix,
+      exportCacheControl: syncedDbStorageExportMetaCacheControl,
+      metaCacheControl: syncedDbStorageExportMetaCacheControl,
+    );
+
     // var exportInfo = await syncedDb.exportInMemory();
     if (export) {
       fsExport.size.v = (await syncedDb.exportDatabaseToStorage(
-        exportContext: SyncedDbStorageExportContext(
-          storage: projectContext.storage,
-          bucketName: projectContext.storageBucket,
-          rootPath: exportStorageDirPath,
-        ),
+        exportContext: storageExportContext(),
         noMeta: true,
       )).exportSize;
     }
@@ -201,12 +213,7 @@ class AdminExportEditScreenBloc
         url.join(firestoreInfoPath, getFirestorePublishMetaDocumentName(true)),
       );
       await syncedDb.exportDatabaseToStorage(
-        exportContext: SyncedDbStorageExportContext(
-          storage: projectContext.storage,
-          bucketName: projectContext.storageBucket,
-          rootPath: exportStorageDirPath,
-          metaBasenameSuffix: '_dev',
-        ),
+        exportContext: storageExportContext(metaBasenameSuffix: '_dev'),
         metaOnly: true,
       );
     }
@@ -215,11 +222,7 @@ class AdminExportEditScreenBloc
         url.join(firestoreInfoPath, getFirestorePublishMetaDocumentName(false)),
       );
       await syncedDb.exportDatabaseToStorage(
-        exportContext: SyncedDbStorageExportContext(
-          bucketName: projectContext.storageBucket,
-          storage: projectContext.storage,
-          rootPath: exportStorageDirPath,
-        ),
+        exportContext: storageExportContext(),
         metaOnly: true,
       );
     }
