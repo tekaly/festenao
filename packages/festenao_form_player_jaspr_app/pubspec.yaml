@@ -28,6 +28,11 @@ dependencies:
     git:
       url: https://github.com/tekartik/http.dart
       path: http_browser
+  # The forms and the answers not sent yet, in the local storage.
+  tekartik_prefs_browser:
+    git:
+      url: https://github.com/tekartik/prefs.dart
+      path: prefs_browser
   # The page: its metas, its local storage.
   universal_web: ">=1.1.0"
 

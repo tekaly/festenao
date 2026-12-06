@@ -22,6 +22,10 @@ The server goes in the `<meta>` tags of the page, the folder in its
 tool. Until a form gives its name, the tab shows the title of the html
 (`Formulaire`).
 
+The local storage of the site holds the respondent id
+(`festenao_form.respondent`), the forms read and the answers not sent yet
+(`festenao_form/<key>`, tekartik_prefs_browser).
+
 To try a build on this machine, `dart run tool/serve.dart [--port 8090]`
 serves it as its host does (`index.html` below its folder); with the local
 form server of `../festenao_form_player` (`tool/serve.dart`), build it for

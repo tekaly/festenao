@@ -28,6 +28,22 @@ class FormPlayerNotFoundException implements Exception {
   String toString() => 'FormPlayerNotFoundException($projectId, $formId)';
 }
 
+/// The form takes no answers (any more): closed, out of its schedule, or
+/// not ready (an editor is changing it). Answers sent to it are lost.
+class FormPlayerClosedException implements Exception {
+  /// The project of the form.
+  final String projectId;
+
+  /// The form.
+  final String formId;
+
+  /// The form [formId] of the project [projectId] takes no answers.
+  FormPlayerClosedException({required this.projectId, required this.formId});
+
+  @override
+  String toString() => 'FormPlayerClosedException($projectId, $formId)';
+}
+
 /// The server of the page: reads a form, takes its answers. Any other
 /// failure (the network, the server) is thrown as is: the page offers to
 /// try again.
@@ -46,7 +62,9 @@ abstract class FormPlayerApi {
   /// [userTimestamp], it stays one entry.
   ///
   /// The result holds the entry id, or the answers refused when the form
-  /// changed meanwhile (`ApiFormAddEntryResultExt.isStored` false).
+  /// changed meanwhile (`ApiFormAddEntryResultExt.isStored` false). Throws
+  /// a [FormPlayerNotFoundException] when the form is gone, a
+  /// [FormPlayerClosedException] when it takes no answers.
   Future<ApiFormAddEntryResult> addEntry({
     required String projectId,
     required String formId,
@@ -117,13 +135,28 @@ class FormPlayerApiClient implements FormPlayerApi {
     required DateTime userTimestamp,
     required List<CvFormAnswer> answers,
     int? formVersion,
-  }) => _client(projectId).addEntry(
-    formId: formId,
-    uid: uid,
-    userTimestamp: userTimestamp,
-    answers: answers,
-    formVersion: formVersion,
-  );
+  }) async {
+    try {
+      return await _client(projectId).addEntry(
+        formId: formId,
+        uid: uid,
+        userTimestamp: userTimestamp,
+        answers: answers,
+        formVersion: formVersion,
+      );
+    } on ApiException catch (e) {
+      switch (e.error?.code.v) {
+        case 'not-found':
+          throw FormPlayerNotFoundException(
+            projectId: projectId,
+            formId: formId,
+          );
+        case 'failed-precondition':
+          throw FormPlayerClosedException(projectId: projectId, formId: formId);
+      }
+      rethrow;
+    }
+  }
 }
 
 /// The project of the demo forms ([FormPlayerApiDemo]).
@@ -210,8 +243,11 @@ class FormPlayerApiDemo implements FormPlayerApi {
   }) async {
     await _wait();
     var form = projectId == formPlayerDemoProjectId ? _form(formId) : null;
-    if (form == null || form.effectiveStatus != formStatusOpen) {
-      throw StateError('The demo form $projectId/$formId takes no answers');
+    if (form == null) {
+      throw FormPlayerNotFoundException(projectId: projectId, formId: formId);
+    }
+    if (form.effectiveStatus != formStatusOpen) {
+      throw FormPlayerClosedException(projectId: projectId, formId: formId);
     }
     var checked = formValidateAnswers(form, answers);
     if (checked.errors.isNotEmpty) {

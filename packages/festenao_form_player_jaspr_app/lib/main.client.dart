@@ -1,16 +1,22 @@
 /// The page of the forms in the browser: its server read from the `<meta>`
-/// tags its build wrote (none: the demo forms), the respondent id kept in
-/// the local storage, the urls of the path strategy (`<project>/<form>`
-/// below the `<base href>` of the page, `/f/`).
+/// tags its build wrote (none: the demo forms), the respondent id, the
+/// forms read and the answers not sent yet kept in the local storage, the
+/// urls of the path strategy (`<project>/<form>` below the `<base href>` of
+/// the page, `/f/`).
 library;
 
 import 'package:festenao_form_player/festenao_form_player.dart';
 import 'package:funi_ui_jaspr/funi_ui_jaspr.dart';
 import 'package:tekartik_http_browser/http_client_browser.dart';
+import 'package:tekartik_prefs_browser/prefs_light.dart';
 import 'package:universal_web/web.dart' as web;
 
 /// Where the page keeps the respondent id.
 const _respondentStorageKey = 'festenao_form.respondent';
+
+/// The prefs of the forms and the answers not sent yet: the local storage
+/// entries `festenao_form/<key>`.
+const _localPrefsName = 'festenao_form';
 
 /// The content of the `<meta name="[name]">` of the page.
 String? _meta(String name) =>
@@ -46,6 +52,10 @@ void main() {
     FormPlayerApp(
       api: api,
       respondentId: _respondentId(),
+      local: switch (getPrefsLightBrowserOrNull(name: _localPrefsName)) {
+        var prefs? => FormPlayerLocal(prefs.kvStore),
+        null => null,
+      },
       title: title.isEmpty ? 'Formulaire' : title,
     ),
     urlStrategy: FuniUrlStrategy.path,

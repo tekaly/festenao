@@ -1,11 +1,14 @@
+import 'dart:async';
+
 import 'package:festenao_form/festenao_form.dart';
 import 'package:festenao_form_common/festenao_form_api.dart'
-    show ApiFormAddEntryResultExt, ApiFormGetResult;
+    show ApiFormGetResult;
 import 'package:festenao_form_funi/festenao_form_funi.dart';
 import 'package:funi_ui/funi_ui_material.dart';
 import 'package:funi_ui/link.dart';
 
 import 'form_player_api.dart';
+import 'form_player_local.dart';
 import 'form_player_page_strings.dart';
 import 'form_player_route.dart';
 
@@ -41,11 +44,18 @@ class FormPlayerApp extends StatefulWidget {
   /// the device's when null.
   final Locale? locale;
 
-  /// The page of the forms of [api], for the respondent [respondentId].
+  /// What the page keeps on the device: the forms read (shown when the
+  /// server is out of reach) and the answers not sent yet (sent again at
+  /// the next visit). In memory, for this run only, when null.
+  final FormPlayerLocal? local;
+
+  /// The page of the forms of [api], for the respondent [respondentId],
+  /// keeping its forms and answers in [local].
   const FormPlayerApp({
     super.key,
     required this.api,
     required this.respondentId,
+    this.local,
     this.title = 'Form',
     this.theme,
     this.darkTheme,
@@ -58,7 +68,28 @@ class FormPlayerApp extends StatefulWidget {
 
 class _FormPlayerAppState extends State<FormPlayerApp> {
   late final _delegate = _FormPlayerRouterDelegate(this);
+  late final FormPlayerLocal _local = widget.local ?? FormPlayerLocal.memory();
   String? _formName;
+
+  /// The answers kept at an earlier visit were sent again (once a run).
+  var _pendingSent = false;
+
+  /// Sends again the answers kept at an earlier visit, once a run, but
+  /// those of the form of [route] (its page sends them).
+  void _sendPendingOnce(FormPlayerRoute route) {
+    if (_pendingSent) {
+      return;
+    }
+    _pendingSent = true;
+    unawaited(
+      _local.sendPending(
+        widget.api,
+        skip: (entry) =>
+            route.isForm &&
+            entry.isOf(projectId: route.projectId!, formId: route.formId!),
+      ),
+    );
+  }
 
   void _setFormName(String? name) {
     if (mounted && name != _formName) {
@@ -116,6 +147,7 @@ class _FormPlayerRouterDelegate extends RouterDelegate<FormPlayerRoute>
   @override
   Future<void> setNewRoutePath(FormPlayerRoute configuration) {
     _route = configuration;
+    _app._sendPendingOnce(configuration);
     return SynchronousFuture<void>(null);
   }
 
@@ -132,6 +164,7 @@ class _FormPlayerRouterDelegate extends RouterDelegate<FormPlayerRoute>
     return _FormPage(
       key: ValueKey(route),
       api: app.api,
+      local: _app._local,
       projectId: route.projectId!,
       formId: route.formId!,
       respondentId: app.respondentId,
@@ -215,13 +248,41 @@ class _NoFormPage extends StatelessWidget {
 
 enum _LoadState { loading, notFound, error, ready }
 
-/// The answers were refused: the form changed meanwhile (the page reads it
-/// again and asks to check them).
-class _FormChangedException implements Exception {}
+/// A note above the form.
+enum _Notice {
+  /// The answers were refused, the form changed meanwhile.
+  formChanged,
+
+  /// The answers kept on the device are not sent yet.
+  notSent,
+
+  /// The answers kept at the last visit were just sent (the thank you).
+  sentEarlier,
+
+  /// The form shown is the one the device kept, the server out of reach.
+  offline,
+}
+
+/// The send is over without the thank you: the answers were refused (the
+/// form read again, a new player shown) or the form is gone (the page says
+/// so). The player that sent stays as it is.
+class _SendHandledException implements Exception {}
+
+/// The answers were not sent ([error]): kept on the device, the player
+/// offers to try again.
+class _NotSentException implements Exception {
+  final Object? error;
+
+  _NotSentException(this.error);
+
+  @override
+  String toString() => 'Not sent: $error';
+}
 
 /// A form: read, played, sent.
 class _FormPage extends StatefulWidget {
   final FormPlayerApi api;
+  final FormPlayerLocal local;
   final String projectId;
   final String formId;
   final String respondentId;
@@ -230,6 +291,7 @@ class _FormPage extends StatefulWidget {
   const _FormPage({
     super.key,
     required this.api,
+    required this.local,
     required this.projectId,
     required this.formId,
     required this.respondentId,
@@ -250,12 +312,19 @@ class _FormPageState extends State<_FormPage> {
   /// A new player for each form read (its key).
   var _generation = 0;
 
-  /// The answers were refused, the form read again.
-  var _formChanged = false;
+  /// The player opens on the questions: answers were restored.
+  var _skipStart = false;
 
-  /// The time of the answers being sent: the same at each try, so a retry
-  /// stays one entry.
+  /// The note above the form, none when null.
+  _Notice? _notice;
+
+  /// The respondent id and the time of the answers being sent: those of
+  /// the answers kept on the device when restored, the same at each try,
+  /// so that a retry stays one entry.
+  String? _entryUid;
   DateTime? _userTimestamp;
+
+  FormPlayerLocal get _local => widget.local;
 
   @override
   void initState() {
@@ -272,36 +341,96 @@ class _FormPageState extends State<_FormPage> {
   Future<ApiFormGetResult> _getForm() =>
       widget.api.getForm(projectId: widget.projectId, formId: widget.formId);
 
+  /// Reads the form (the one the device kept when the server is out of
+  /// reach), then sends the answers kept at an earlier visit, if any.
   Future<void> _load() async {
+    var projectId = widget.projectId;
+    var formId = widget.formId;
     _LoadState state;
     ApiFormGetResult? result;
+    var offline = false;
     try {
       result = await _getForm();
       state = _LoadState.ready;
+      await _local.writeForm(
+        projectId: projectId,
+        formId: formId,
+        result: result,
+      );
     } on FormPlayerNotFoundException {
       state = _LoadState.notFound;
+      await _local.forgetForm(projectId: projectId, formId: formId);
     } catch (_) {
-      state = _LoadState.error;
+      result = await _local.readForm(projectId: projectId, formId: formId);
+      offline = result != null;
+      state = offline ? _LoadState.ready : _LoadState.error;
+    }
+    var notice = offline ? _Notice.offline : null;
+    FormPlayerPendingEntry? kept;
+    var pending = result == null
+        ? null
+        : await _local.readPendingOf(projectId: projectId, formId: formId);
+    if (result != null && pending != null) {
+      if (!(result.open.v ?? false)) {
+        // Closed: the answers are lost (kept while only the device says so).
+        if (!offline) {
+          await _local.removePending(pending);
+        }
+      } else if (offline) {
+        kept = pending;
+        notice = _Notice.notSent;
+      } else {
+        switch ((await _local.send(widget.api, pending)).status) {
+          case FormPlayerSendStatus.stored:
+            notice = _Notice.sentEarlier;
+          case FormPlayerSendStatus.refused:
+            // To check on the form as it is now, sent as a new entry.
+            kept = pending;
+            notice = _Notice.formChanged;
+          case FormPlayerSendStatus.gone:
+            // Closed or deleted since read: shown as read.
+            break;
+          case FormPlayerSendStatus.failed:
+            kept = pending;
+            notice = _Notice.notSent;
+        }
+      }
     }
     if (!mounted) {
       return;
     }
     setState(() {
       _state = state;
+      _notice = notice;
+      var resend = notice == _Notice.notSent ? kept : null;
+      _entryUid = resend?.uid.v;
+      _userTimestamp = resend?.userDateTime;
       if (result != null) {
-        _show(result);
+        _show(result, answers: kept?.answers.v, atEnd: resend != null);
+        if (notice == _Notice.formChanged) {
+          _controller?.validate();
+        }
       }
     });
   }
 
-  /// The form of [result], its player given [answers] when open.
-  void _show(ApiFormGetResult result, {List<CvFormAnswer>? answers}) {
+  /// The form of [result], its player given [answers] when open (on its
+  /// questions then, past the last one when [atEnd]: ready to send).
+  void _show(
+    ApiFormGetResult result, {
+    List<CvFormAnswer>? answers,
+    bool atEnd = false,
+  }) {
     _result = result;
     _controller?.dispose();
     var form = result.form.v;
-    _controller = (result.open.v ?? false) && form != null
+    var controller = _controller = (result.open.v ?? false) && form != null
         ? FormPlayerController(form: form, answers: answers)
         : null;
+    if (controller != null && atEnd) {
+      while (controller.next()) {}
+    }
+    _skipStart = answers != null;
     _generation++;
     widget.onFormName(form?.name.v);
   }
@@ -313,33 +442,59 @@ class _FormPageState extends State<_FormPage> {
 
   Future<void> _send(List<CvFormAnswer> answers) async {
     var form = _result!.form.v!;
-    var userTimestamp = _userTimestamp ??= DateTime.now();
-    var result = await widget.api.addEntry(
-      projectId: widget.projectId,
-      formId: widget.formId,
-      uid: widget.respondentId,
-      userTimestamp: userTimestamp,
-      answers: answers,
-      formVersion: form.version.v,
-    );
-    if (result.isStored) {
-      _userTimestamp = null;
-      return;
+    var entry = FormPlayerPendingEntry()
+      ..projectId.v = widget.projectId
+      ..formId.v = widget.formId
+      ..uid.v = _entryUid ?? widget.respondentId
+      ..userTimestamp.v = (_userTimestamp ??= DateTime.now())
+          .toUtc()
+          .toIso8601String()
+      ..formVersion.v = form.version.v
+      ..answers.v = answers;
+    var sent = await _local.send(widget.api, entry);
+    switch (sent.status) {
+      case FormPlayerSendStatus.stored:
+        _entryUid = null;
+        _userTimestamp = null;
+        if (mounted && _notice != null) {
+          setState(() => _notice = null);
+        }
+        return;
+      case FormPlayerSendStatus.failed:
+        // Kept on the device: the player offers to try again.
+        if (mounted) {
+          setState(() => _notice = _Notice.notSent);
+        }
+        throw _NotSentException(sent.error);
+      case FormPlayerSendStatus.gone:
+        // Closed or deleted meanwhile: read again, the page says so.
+        if (mounted) {
+          _retry();
+        }
+        throw _SendHandledException();
+      case FormPlayerSendStatus.refused:
+        break;
     }
     // Refused: the form changed while the answers were given. Read it
     // again, keep what was given, show what is missing now.
     var given = _controller?.givenAnswers ?? answers;
     var fresh = await _getForm();
+    await _local.writeForm(
+      projectId: widget.projectId,
+      formId: widget.formId,
+      result: fresh,
+    );
     if (mounted) {
       setState(() {
         _show(fresh, answers: given);
         _controller?.validate();
-        _formChanged = true;
+        _notice = _Notice.formChanged;
+        _entryUid = null;
         _userTimestamp = null;
       });
     }
     // The player shown is a new one: this one stays as it is.
-    throw _FormChangedException();
+    throw _SendHandledException();
   }
 
   @override
@@ -375,40 +530,86 @@ class _FormPageState extends State<_FormPage> {
         );
       case _LoadState.ready:
         var controller = _controller;
-        if (controller == null || form == null) {
-          child = _closed(context, form, strings);
+        var notice = _notice;
+        Widget body;
+        if (form != null && notice == _Notice.sentEarlier) {
+          body = _thanks(context, form);
+        } else if (controller == null || form == null) {
+          body = _closed(context, form, strings);
         } else {
-          child = Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_formChanged) ...[
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.errorContainer,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    strings.formChanged,
-                    style: textTheme.bodyMedium.copyWith(
-                      color: Theme.of(context).colorScheme.onErrorContainer,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-              ],
-              FormPlayerView(
-                key: ValueKey('form_player_$_generation'),
-                controller: controller,
-                onSend: _send,
-                skipStart: _formChanged,
-              ),
-            ],
+          body = FormPlayerView(
+            key: ValueKey('form_player_$_generation'),
+            controller: controller,
+            onSend: _send,
+            skipStart: _skipStart,
           );
         }
+        child = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (notice != null) ...[
+              _noticeBox(context, notice, strings),
+              const SizedBox(height: 16),
+            ],
+            body,
+          ],
+        );
     }
     return _PageFrame(child: child);
+  }
+
+  /// The box of [notice]: the color of an error when the answers are not
+  /// sent.
+  Widget _noticeBox(
+    BuildContext context,
+    _Notice notice,
+    FormPlayerPageStrings strings,
+  ) {
+    var colorScheme = Theme.of(context).colorScheme;
+    var warning = notice == _Notice.formChanged || notice == _Notice.notSent;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: warning
+            ? colorScheme.errorContainer
+            : colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        switch (notice) {
+          _Notice.formChanged => strings.formChanged,
+          _Notice.notSent => strings.notSent,
+          _Notice.sentEarlier => strings.sentEarlier,
+          _Notice.offline => strings.offline,
+        },
+        style: Theme.of(context).textTheme.bodyMedium.copyWith(
+          color: warning
+              ? colorScheme.onErrorContainer
+              : colorScheme.onSecondaryContainer,
+        ),
+      ),
+    );
+  }
+
+  /// The thank you of [form], for answers sent at the opening of the page.
+  Widget _thanks(BuildContext context, CvFormDefinitionMixin form) {
+    var textTheme = Theme.of(context).textTheme;
+    var thankYou = form.thankYou.v;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(form.name.v ?? '', style: textTheme.headlineSmall),
+        const SizedBox(height: 12),
+        Text(
+          thankYou == null || thankYou.isEmpty
+              ? FormPlayerStrings.of(form.effectiveLanguage).thankYou
+              : thankYou,
+          style: textTheme.bodyLarge,
+        ),
+      ],
+    );
   }
 
   /// A form that takes no answers: its name, its description, and whether

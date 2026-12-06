@@ -25,6 +25,20 @@ answers elsewhere. Without one, the page plays the demo forms
 The respondent id (`formPlayerNewRespondentId`) is a random id the device
 keeps: sent again with the same id and time, an answer stays one entry.
 
+The page keeps on the device (`FormPlayerLocal`, a `KvStore` of
+tekartik_prefs, the local storage of the browser; in memory when none is
+given):
+
+- each form it read: when the server is out of reach, the form opens as
+  last read, with a note;
+- the answers sent and not acknowledged yet (`FormPlayerPendingEntry`, one
+  per form), kept before each send. A send that fails (the network) says
+  they stay on the device; the next visit of their form sends them at the
+  opening (then the thank you), or shows them ready to send when the server
+  is still out of reach; the next visit of the page sends those of the
+  other forms. Refused because the form changed, they are shown on the
+  form to be checked; the form closed or gone, they are dropped.
+
 ## A local server
 
 `tool/serve.dart` runs a form server on this machine, in memory: the

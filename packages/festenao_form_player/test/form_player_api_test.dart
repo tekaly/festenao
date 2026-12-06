@@ -80,12 +80,27 @@ void main() {
       }
     });
 
-    test('a closed form: its texts, no questions', () async {
+    test('a closed form: its texts, no questions, no answers', () async {
       var formId = await addForm(newFormTestForm(status: formStatusClosed));
       var result = await api.getForm(projectId: projectId, formId: formId);
       expect(result.open.v, isFalse);
       expect(result.form.v!.name.v, 'Trajets');
       expect(result.form.v!.questionList, isEmpty);
+      Future<ApiFormAddEntryResult> send(String formId) => api.addEntry(
+        projectId: projectId,
+        formId: formId,
+        uid: formPlayerNewRespondentId(),
+        userTimestamp: DateTime.utc(2026, 7, 14, 10),
+        answers: newFormTestCarAnswers(),
+      );
+      await expectLater(
+        send(formId),
+        throwsA(isA<FormPlayerClosedException>()),
+      );
+      await expectLater(
+        send('missing'),
+        throwsA(isA<FormPlayerNotFoundException>()),
+      );
     });
 
     test('another app: refused, not a missing form', () async {
@@ -139,16 +154,26 @@ void main() {
         );
       }
 
-      Future<ApiFormAddEntryResult> send(List<CvFormAnswer> answers) =>
-          api.addEntry(
-            projectId: formPlayerDemoProjectId,
-            formId: formPlayerDemoFormId,
-            uid: 'u',
-            userTimestamp: DateTime.utc(2026),
-            answers: answers,
-          );
+      Future<ApiFormAddEntryResult> send(
+        List<CvFormAnswer> answers, {
+        String formId = formPlayerDemoFormId,
+      }) => api.addEntry(
+        projectId: formPlayerDemoProjectId,
+        formId: formId,
+        uid: 'u',
+        userTimestamp: DateTime.utc(2026),
+        answers: answers,
+      );
       // The name and the way are required.
       await expectLater(send([]), throwsStateError);
+      await expectLater(
+        send([], formId: formPlayerDemoClosedFormId),
+        throwsA(isA<FormPlayerClosedException>()),
+      );
+      await expectLater(
+        send([], formId: 'missing'),
+        throwsA(isA<FormPlayerNotFoundException>()),
+      );
       var result = await send([
         CvFormAnswer()
           ..id.v = 'name'
