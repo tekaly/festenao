@@ -15,6 +15,7 @@ import 'package:festenao_common/test/festenao_doc_test_server_test_runner.dart';
 import 'package:festenao_common/test/festenao_test_server_emulator_helper.dart';
 import 'package:festenao_common/test/festenao_test_server_test_runner.dart';
 import 'package:festenao_common/test/quizz_server_test_runner.dart';
+import 'package:festenao_form_common/test/form_server_test_runner.dart';
 import 'package:tekartik_firebase_emulator/firebase_emulator.dart';
 import 'package:tekartik_firebase_functions_call_rest/functions_call_rest.dart';
 import 'package:test/test.dart';
@@ -296,6 +297,30 @@ Future<void> main() async {
           ),
         );
       });
+      testFormServerGroup(() async {
+        // The forms are written through the rules enforced firestore, by
+        // the admin of the project the api creates.
+        var auth = testContext.clientContext.firebaseAuth!;
+        Future<void> signIn(TkCmsEmailPasswordCredentials credentials) =>
+            auth.signInOrUpWithEmailAndPassword(
+              email: credentials.email,
+              password: credentials.password,
+            );
+        await signIn(emulatorCredentials);
+        return FormTestContext(
+          apiService: testContext.apiService,
+          // The app of `FfApp` (its default), see functions/bin/server.dart
+          app: testAppId,
+          firestore: firestore,
+          createProject: () async =>
+              (await testContext.projectApiClient.createEntity(
+                entity: FsProject()..name.v = 'Form test',
+              )).id,
+          signInStranger: (stranger) => signIn(
+            stranger ? emulatorStrangerCredentials : emulatorCredentials,
+          ),
+        );
+      }, stranger: true);
     }, timeout: Timeout(Duration(minutes: 5)));
     tearDownAll(() async {
       await testContext.close();

@@ -50,6 +50,8 @@ void main() {
         '/project/:project_id/quizz/question/:question_id',
         '/project/:project_id/quizz/quiz/:quiz_id',
         '/project/:project_id/quizz/quiz/:quiz_id/tv',
+        '/project/:project_id/form',
+        '/project/:project_id/form/:form_id',
         '/projects_access',
         '/project_access/:project_id',
         '/p/:slug',

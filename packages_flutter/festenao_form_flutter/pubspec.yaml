@@ -1,0 +1,62 @@
+name: festenao_form_flutter
+description: >-
+  The Flutter side of the festenao forms (tkform): the builder (the forms of
+  a project, a form read then edited, its questions and conditions), its
+  results, and the player hosted in a Flutter app.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+  flutter: ">=3.38.0"
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ">=1.5.0"
+  cv: ">=1.1.11"
+  festenao_common:
+    git:
+      url: https://github.com/tekaly/festenao
+      path: packages/festenao_common
+  festenao_form:
+    git:
+      url: https://github.com/tekaly/festenao
+      path: packages/festenao_form
+    version: '>=0.1.0'
+  festenao_form_common:
+    git:
+      url: https://github.com/tekaly/festenao
+      path: packages/festenao_form_common
+    version: '>=0.1.0'
+  # The player, written with funi widgets: the same one as the html page.
+  festenao_form_funi:
+    git:
+      url: https://github.com/tekaly/festenao
+      path: packages/festenao_form_funi
+    version: '>=0.1.0'
+  funi_ui:
+    git:
+      url: https://github.com/tekaly/funi
+      path: funi_ui
+  funi_ui_flutter:
+    git:
+      url: https://github.com/tekaly/funi
+      path: funi_ui_flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  # tool/screenshot_test.dart, run by hand.
+  festenao_screenshot:
+    git:
+      url: https://github.com/tekaly/festenao
+      path: packages_flutter/festenao_screenshot
+  tekartik_lints_flutter:
+    git:
+      url: https://github.com/tekartik/common_flutter.dart
+      path: packages/lints_flutter
+
+flutter:
+  uses-material-design: true

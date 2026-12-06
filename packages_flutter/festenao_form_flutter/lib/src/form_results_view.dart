@@ -1,0 +1,344 @@
+import 'dart:async';
+
+import 'package:festenao_form/festenao_form.dart';
+import 'package:festenao_form_common/festenao_form_common.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'form_builder_strings.dart';
+import 'form_builder_views.dart';
+
+/// The answers of a form, as its writers read them through the api
+/// (`form/entry_list`): the summary (one card per question: the choices
+/// counted, the numbers averaged, yes and no) and each answer, the last
+/// first, which a writer can delete. Test answers are hidden unless asked.
+class FormResultsView extends StatefulWidget {
+  /// Reads and deletes the entries.
+  final FormApiClient apiClient;
+
+  /// The form.
+  final String formId;
+
+  /// The current definition of the form: the texts of the questions and of
+  /// their choices.
+  final CvFormDefinitionMixin form;
+
+  /// The answers of the form [formId].
+  const FormResultsView({
+    super.key,
+    required this.apiClient,
+    required this.formId,
+    required this.form,
+  });
+
+  @override
+  State<FormResultsView> createState() => _FormResultsViewState();
+}
+
+class _FormResultsViewState extends State<FormResultsView>
+    with AutomaticKeepAliveClientMixin {
+  ApiFormEntryListResult? _result;
+  Object? _error;
+  var _loading = false;
+  var _showTests = false;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      var result = await widget.apiClient.getEntries(widget.formId);
+      if (mounted) {
+        setState(() => _result = result);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = e);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  Future<void> _delete(CvFormEntry entry) async {
+    var strings = FormBuilderStrings.of(context);
+    var id = entry.id.v;
+    if (id == null ||
+        !await formBuilderConfirm(
+          context,
+          text: strings.deleteEntryConfirm,
+          action: strings.delete,
+        )) {
+      return;
+    }
+    await widget.apiClient.deleteEntry(formId: widget.formId, entryId: id);
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    var strings = FormBuilderStrings.of(context);
+    var result = _result;
+    if (result == null) {
+      return Center(
+        child: _error != null
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(strings.resultsError),
+                  const SizedBox(height: 8),
+                  OutlinedButton(onPressed: _load, child: Text(strings.retry)),
+                ],
+              )
+            : const CircularProgressIndicator(),
+      );
+    }
+    var theme = Theme.of(context);
+    var summary = result.summary.v;
+    var entries = [
+      for (var entry in result.entries.v ?? const <CvFormEntry>[])
+        if (_showTests || !entry.isTest) entry,
+    ];
+    var questions = widget.form.questionList;
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: FormBuilderContent(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    strings.entryCount(summary?.entryCount.v ?? 0),
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+                IconButton(
+                  tooltip: strings.refresh,
+                  icon: const Icon(Icons.refresh),
+                  onPressed: _loading ? null : _load,
+                ),
+              ],
+            ),
+            if (summary != null && (summary.entryCount.v ?? 0) > 0) ...[
+              const SizedBox(height: 8),
+              Text(strings.summary, style: theme.textTheme.titleSmall),
+              const SizedBox(height: 8),
+              for (var question in questions)
+                if (question.hasAnswer &&
+                    summary.questions.v?[question.id.v] != null)
+                  _QuestionSummaryCard(
+                    question: question,
+                    summary: summary.questions.v![question.id.v]!,
+                    entryCount: summary.entryCount.v ?? 0,
+                  ),
+            ],
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    strings.entries,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+                Text(strings.showTests, style: theme.textTheme.bodySmall),
+                Switch(
+                  value: _showTests,
+                  onChanged: (value) => setState(() => _showTests = value),
+                ),
+              ],
+            ),
+            if (entries.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Text(strings.noEntry),
+              ),
+            for (var entry in entries)
+              _EntryCard(
+                entry: entry,
+                form: widget.form,
+                onDelete: () => _delete(entry),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuestionSummaryCard extends StatelessWidget {
+  final CvFormQuestion question;
+  final CvFormQuestionSummary summary;
+  final int entryCount;
+
+  const _QuestionSummaryCard({
+    required this.question,
+    required this.summary,
+    required this.entryCount,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    var strings = FormBuilderStrings.of(context);
+    var theme = Theme.of(context);
+    var answered = summary.answeredCount.v ?? 0;
+    Widget bar(String label, int count) {
+      var ratio = answered == 0 ? 0.0 : count / answered;
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(label)),
+                Text('$count · ${(ratio * 100).round()} %'),
+              ],
+            ),
+            const SizedBox(height: 2),
+            LinearProgressIndicator(value: ratio),
+          ],
+        ),
+      );
+    }
+
+    var lines = <Widget>[];
+    if (question.isChoice) {
+      for (var choice in question.choices.v ?? const <CvFormQuestionChoice>[]) {
+        lines.add(
+          bar(
+            choice.text.v ?? choice.id.v ?? '',
+            summary.choiceCount(choice.id.v ?? ''),
+          ),
+        );
+      }
+    } else if (question.type.v == formQuestionTypeBool) {
+      lines
+        ..add(bar(strings.yes, summary.boolTrue.v ?? 0))
+        ..add(bar(strings.no, summary.boolFalse.v ?? 0));
+    } else if (question.type.v == formQuestionTypeInt) {
+      var average = summary.intAverage;
+      lines.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            [
+              if (average != null)
+                '${strings.average} ${average.toStringAsFixed(1)}',
+              if (summary.intMin.v != null)
+                '${strings.intMin} ${summary.intMin.v}',
+              if (summary.intMax.v != null)
+                '${strings.intMax} ${summary.intMax.v}',
+              if (summary.intSum.v != null)
+                '${strings.total} ${summary.intSum.v}',
+            ].join(' · '),
+          ),
+        ),
+      );
+    }
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              formQuestionLabel(question),
+              style: theme.textTheme.titleSmall,
+            ),
+            Text(
+              '${strings.answered(answered)} / $entryCount',
+              style: theme.textTheme.bodySmall,
+            ),
+            ...lines,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EntryCard extends StatelessWidget {
+  final CvFormEntry entry;
+  final CvFormDefinitionMixin form;
+  final VoidCallback onDelete;
+
+  const _EntryCard({
+    required this.entry,
+    required this.form,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    var strings = FormBuilderStrings.of(context);
+    var theme = Theme.of(context);
+    var answers = entry.answers.v ?? const <CvFormAnswer>[];
+    var version = entry.formVersion.v;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ExpansionTile(
+        title: Text(
+          formBuilderDateTimeText(context, entry.created.v) ?? '',
+          style: theme.textTheme.titleSmall,
+        ),
+        subtitle: Text(
+          [
+            if (entry.isTest) strings.test,
+            if (version != null && version != form.version.v)
+              strings.entryVersion(version),
+            if (answers.isNotEmpty)
+              formAnswerText(
+                form.question(answers.first.id.v),
+                answers.first,
+                strings,
+              ),
+          ].join(' · '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+        children: [
+          for (var answer in answers)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                form.question(answer.id.v) == null
+                    ? (answer.id.v ?? '')
+                    : formQuestionLabel(form.question(answer.id.v)!),
+                style: theme.textTheme.labelMedium,
+              ),
+              subtitle: Text(
+                formAnswerText(form.question(answer.id.v), answer, strings),
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              icon: const Icon(Icons.delete_outline),
+              label: Text(strings.delete),
+              onPressed: onDelete,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

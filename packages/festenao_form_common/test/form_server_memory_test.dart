@@ -1,0 +1,94 @@
+import 'package:festenao_common/festenao_api.dart';
+import 'package:festenao_common/firebase/firestore_database.dart';
+import 'package:festenao_common/test/festenao_test_server_test_runner.dart';
+import 'package:festenao_form_common/festenao_form_common.dart';
+import 'package:festenao_form_common/test/form_server_test_runner.dart';
+import 'package:test/test.dart';
+
+/// The form api against the in memory server, the form handler added to its
+/// modules.
+Future<void> main() async {
+  late FestenaoTestServerContext testContext;
+  late FormServerHandler handler;
+  setUpAll(() async {
+    testContext = await initFestenaoTestServerContextAllMemory();
+    var serverApp = testContext.serverApp!;
+    handler = FormServerHandler.forProjectsServerApp(serverApp);
+    serverApp.moduleApiHandlers.add(handler);
+  });
+  tearDownAll(() async {
+    await testContext.close();
+  });
+
+  testFormServerGroup(() async {
+    var auth = testContext.clientContext.firebaseAuth!;
+    var credentials = testContext.clientContext.credentials!;
+    return FormTestContext(
+      apiService: testContext.apiService,
+      app: testContext.serverApp!.app,
+      firestore: testContext.ffContext.firestore,
+      createProject: () async =>
+          (await testContext.projectApiClient.createEntity(
+            entity: FsProject()..name.v = 'Forms',
+          )).id,
+      signInStranger: (stranger) async {
+        var who = stranger ? memoryStrangerCredentials : credentials;
+        await auth.signInWithEmailAndPassword(
+          email: who.email,
+          password: who.password,
+        );
+      },
+    );
+  }, stranger: true);
+
+  test('the commands it declares', () {
+    expect(handler.commandDefs.map((def) => def.name), [
+      apiCommandFormGet,
+      apiCommandFormAddEntry,
+      apiCommandFormDeleteEntry,
+      apiCommandFormEntryList,
+    ]);
+    expect(
+      testContext.serverApp!.commandDefs.map((def) => def.name),
+      containsAll(<String>[apiCommandFormGet, apiCommandFormEntryList]),
+    );
+  });
+
+  test('the app of the server only, never a default', () async {
+    ApiRequest request(String? app) => ApiRequest(command: apiCommandFormGet)
+      ..app.setValue(app)
+      ..setQuery(
+        ApiFormGetQuery()
+          ..projectId.v = 'p'
+          ..formId.v = 'f',
+      );
+    await expectFormApiErrorCode(
+      () => handler.onCommandOrNull(request(null)),
+      'invalid-argument',
+    );
+    await expectFormApiErrorCode(
+      () => handler.onCommandOrNull(request('another_app')),
+      'permission-denied',
+    );
+    await expectFormApiErrorCode(
+      () => handler.onCommandOrNull(request(testContext.serverApp!.app)),
+      'not-found',
+    );
+    // Not one of its commands.
+    expect(
+      await handler.onCommandOrNull(ApiRequest(command: 'timestamp')),
+      isNull,
+    );
+  });
+
+  test('too many entries of one respondent', () async {
+    var now = DateTime.utc(2026, 7, 14, 12);
+    var limiter = FormRateLimiter(max: 2, window: const Duration(minutes: 1));
+    expect(limiter.allow('u1', now), isTrue);
+    expect(limiter.allow('u1', now), isTrue);
+    expect(limiter.allow('u1', now), isFalse);
+    expect(limiter.allow('u2', now), isTrue);
+    expect(limiter.allow('u1', now.add(const Duration(seconds: 59))), isFalse);
+    expect(limiter.allow('u1', now.add(const Duration(seconds: 61))), isTrue);
+  });
+}

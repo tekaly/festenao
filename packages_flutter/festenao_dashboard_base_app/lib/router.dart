@@ -14,6 +14,8 @@ export 'src/router/dashboard_access_route_module.dart';
 export 'src/router/dashboard_base_route_modules.dart';
 export 'src/router/dashboard_content_route_module.dart';
 export 'src/router/dashboard_demo_route_module.dart';
+export 'src/router/dashboard_form_route_module.dart'
+    show DashboardFormRouteModule;
 export 'src/router/dashboard_log_route_module.dart';
 export 'src/router/dashboard_media_route_module.dart';
 export 'src/router/dashboard_quizz_route_module.dart';

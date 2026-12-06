@@ -124,6 +124,21 @@ class _DashboardProjectHomeScreenBody extends StatelessWidget {
                           );
                         },
                       ),
+                    if (project.hasModule(dashboardModuleForm))
+                      ListTile(
+                        title: const Text('Forms'),
+                        subtitle: const Text(
+                          'Questions to share, their answers',
+                        ),
+                        onTap: () {
+                          context.pushPath(
+                            formsHomePath,
+                            parameters: {
+                              DashboardRouteParams.projectId: projectId,
+                            },
+                          );
+                        },
+                      ),
                     if (project.hasModule(dashboardModuleContent)) ...[
                       ListTile(
                         title: const Text('Content Images'),

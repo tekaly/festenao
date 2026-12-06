@@ -39,6 +39,9 @@ class DashboardRouteParams {
 
   /// `slug`, the url of a project (`/p/:slug`).
   static const slug = 'slug';
+
+  /// `form_id`
+  static const formId = 'form_id';
 }
 
 /// `/`, the root of the dashboard.
@@ -193,3 +196,13 @@ final quizzControlPath = quizzHomePath.child(
 
 /// `/project/:project_id/quizz/quiz/:quiz_id/tv`, the tv display of a quiz.
 final quizzTvPath = quizzControlPath.child('tv', name: 'quizz_tv');
+
+/// `/project/:project_id/form`, the forms of a project.
+final formsHomePath = dashboardProjectPath.child('form', name: 'forms');
+
+/// `/project/:project_id/form/:form_id`, a form read (its questions, its
+/// settings, its answers).
+final formPath = formsHomePath.child(
+  ':${DashboardRouteParams.formId}',
+  name: 'form',
+);

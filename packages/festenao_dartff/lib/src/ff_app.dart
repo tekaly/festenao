@@ -1,6 +1,7 @@
 import 'package:festenao_common/festenao_api.dart';
 import 'package:festenao_common/festenao_server.dart';
 import 'package:festenao_common/server/festeano_server_firestore_handler.dart';
+import 'package:festenao_form_common/festenao_form_common.dart';
 import 'package:tkcms_common/tkcms_firestore.dart';
 
 /// Festenao server app for the Dart (admin sdk) cloud functions.
@@ -37,11 +38,16 @@ class FfApp extends FestenaoProjectsServerApp {
     options: FestenaoFirestoreHandlerOptions(firestore: fsDatabase.firestore),
   );
 
+  /// Form handler: the forms of the projects (their definitions in the
+  /// `data/form` tree of a project, their entries kept by the server).
+  late final formHandler = FormServerHandler.forProjectsServerApp(this);
+
   @override
   List<FestenaoApiHandler> get apiHandlers => [
     appHandler,
     if (firestoreDocApi) firestoreHandler,
     ...super.apiHandlers,
+    formHandler,
   ];
 }
 

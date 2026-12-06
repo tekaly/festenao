@@ -6,11 +6,13 @@ description: >-
   dashboardBaseRouteModules(), DashboardContentRouteModule,
   DashboardAccessRouteModule / DashboardLogRouteModule (parentRouteName:),
   DashboardMediaRouteModule, DashboardDemoRouteModule,
-  DashboardQuizzRouteModule, ModularRouteResolver.assembleRoutes with
+  DashboardQuizzRouteModule, DashboardFormRouteModule,
+  ModularRouteResolver.assembleRoutes with
   customOverrides, the RoutePathDefs (dashboardHomePath, dashboardProjectPath,
   dashboardProjectDataPath, contentImagesPath, contentMediasPath,
   projectsAccessPath, projectAccessPath, dashboardProjectSlugPath,
-  dashboardSlugsPath, dashboardLogsPath, blogDemoPath, quizzHomePath...), DashboardRouteParams,
+  dashboardSlugsPath, dashboardLogsPath, blogDemoPath, quizzHomePath, formsHomePath, formPath...),
+  DashboardRouteParams,
   dashboardProjectScope(state, child:, dataId:) feeding
   currentProjectIdProvider / currentDataIdProvider, context.pushPath
   navigation and ContentNavigatorGoRouterBridge. Not the providers nor the
@@ -60,7 +62,9 @@ final dashboardRouter = GoRouter(
   (`blog_demo`, `legacy_blog_demo`, `content_demo` under the project),
   `DashboardQuizzRouteModule` (`quizz`, `quizz/question_create`,
   `quizz/question/:question_id`, `quizz/quiz/:quiz_id`, `.../tv` under the
-  project) and `DashboardLogRouteModule` (`/logs`). Build your own list to
+  project), `DashboardFormRouteModule` (`form`, `form/:form_id` under the
+  project: the forms of festenao_form_flutter, their editor pushed without
+  a location) and `DashboardLogRouteModule` (`/logs`). Build your own list to
   keep only some features.
 * Every module but the content one is a `NestedFeatureRouteModule`: the
   resolver mounts it under the route **named** `parentRouteName`, wherever
@@ -68,7 +72,7 @@ final dashboardRouter = GoRouter(
   name. Access and log hang under `dashboardHomePath.name` (`home`) by
   default, `DashboardAccessRouteModule(parentRouteName:)` /
   `DashboardLogRouteModule(parentRouteName:)` when the root route of the app
-  has another name; demo and quizz hang under `dashboardProjectPath.name`
+  has another name; demo, quizz and form hang under `dashboardProjectPath.name`
   (`project`), media under `dashboardProjectDataPath.name` (`project_data`):
   keep a route with those names (the content module, or your own) or drop
   the modules that need them.
@@ -105,7 +109,7 @@ final dashboardRouter = GoRouter(
   mounts them elsewhere.
 * Parameter names: `DashboardRouteParams.projectId` (`project_id`),
   `dataId` (`data_id`), `imageId`, `mediaId`, `questionId`, `quizId`,
-  `slug`; `DashboardRouter` holds the same values for the content screens.
+  `formId` (`form_id`), `slug`; `DashboardRouter` holds the same values for the content screens.
   `state.pathParameter(DashboardRouteParams.projectId)` in a builder.
 
 ### Navigation

@@ -11,6 +11,12 @@ export 'src/provider/blog_providers.dart';
 export 'src/provider/email_invite_providers.dart';
 export 'src/provider/festenao_user_projects.dart';
 export 'src/provider/firebase_app_rpd.dart';
+export 'src/provider/form_providers.dart'
+    show
+        dashboardFormInitContentOptions,
+        formApiClientProvider,
+        formApiServiceProvider,
+        formCatalogProvider;
 export 'src/provider/fs_providers.dart';
 export 'src/provider/project_access_providers.dart';
 export 'src/provider/project_create.dart';

@@ -111,6 +111,29 @@ void main() {
     expect(player.index, 1);
   });
 
+  test('the answers given, the hidden and refused ones kept', () {
+    var player = FormPlayerController(
+      form: carPoolForm(),
+      answers: [choiceAnswer('transport', 'car'), boolAnswer('pool', true)],
+    );
+    // Hidden by the next answer, refused (no free text for "other").
+    player.setAnswer('transport', choiceAnswer('transport', 'other'));
+    expect(
+      [for (var answer in player.givenAnswers) answer.toMap()],
+      [
+        {'id': 'transport', 'choiceId': 'other'},
+        {'id': 'pool', 'bool': true},
+      ],
+    );
+    expect(player.entryAnswers, isEmpty);
+    // A new controller takes them back.
+    var again = FormPlayerController(
+      form: carPoolForm(),
+      answers: player.givenAnswers,
+    );
+    expect(again.answerOf('pool')!.boolValue.v, isTrue);
+  });
+
   test('a page: every error at once, then what to send', () {
     var player = FormPlayerController(form: carPoolForm());
     expect(player.shownErrorOf(player.shownQuestions.first), isNull);

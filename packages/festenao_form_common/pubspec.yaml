@@ -1,0 +1,56 @@
+name: festenao_form_common
+description: >-
+  Forms (tkform) as the data of a festenao project: the stored form and its
+  catalog (sdb), the entries and their summary kept by the server, the api
+  commands (form/get, form/add_entry, form/delete_entry, form/entry_list) and
+  their client.
+version: 0.1.0
+publish_to: none
+
+resolution: workspace
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+  # The id of an entry: a hash of who sent it and when.
+  crypto: ">=3.0.0"
+  cv: ">=1.1.11"
+  festenao_common:
+    git:
+      url: https://github.com/tekaly/festenao
+      path: packages/festenao_common
+  festenao_form:
+    git:
+      url: https://github.com/tekaly/festenao
+      path: packages/festenao_form
+    version: '>=0.1.0'
+  # The server reads one form in the synced tree of a project.
+  tekaly_sdb_synced:
+    git:
+      url: https://github.com/tekartikprj/tekaly
+      path: packages/sdb_synced
+  tekartik_firebase_firestore:
+    git:
+      url: https://github.com/tekartik/firebase_firestore.dart
+      path: firestore
+  tkcms_common:
+    git:
+      url: https://github.com/tekartikprj/tkcms.git
+      path: packages/tkcms_common
+  # The api test runner (lib/test).
+  dev_test: ">=1.0.3"
+
+dev_dependencies:
+  test: ">=1.31.0"
+  # A memory file system for the database an app opens.
+  fs_shim: ">=2.5.5"
+  # The rules a client goes through (test/form_rules_sim_test.dart).
+  festenao_firebase:
+    git:
+      url: https://github.com/tekaly/festenao
+      path: packages/festenao_firebase
+  tekartik_lints:
+    git:
+      url: https://github.com/tekartik/common.dart
+      path: packages/lints
+    version: '>=0.1.0'

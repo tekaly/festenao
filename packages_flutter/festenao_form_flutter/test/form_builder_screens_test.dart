@@ -1,0 +1,427 @@
+import 'package:festenao_common/festenao_sdb.dart';
+import 'package:festenao_form/festenao_form.dart';
+import 'package:festenao_form_common/festenao_form_common.dart';
+import 'package:festenao_form_flutter/festenao_form_flutter.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'src/form_builder_fixtures.dart';
+
+/// Gives the memory database real time, then pumps, until [finder] finds
+/// something.
+Future<void> _pumpUntil(WidgetTester tester, Finder finder) async {
+  for (var i = 0; i < 100 && finder.evaluate().isEmpty; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump(const Duration(milliseconds: 10));
+  }
+  expect(finder, findsWidgets);
+}
+
+/// Lets the screens and the database settle a few rounds.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+Future<FormCatalogSdb> _openCatalog(WidgetTester tester, String name) async {
+  late FormCatalogSdb catalog;
+  await tester.runAsync(() async {
+    var db = await sdbFactoryMemory.openDatabase(
+      name,
+      options: formOpenDatabaseOptions,
+    );
+    catalog = FormCatalogSdb(db: db);
+  });
+  return catalog;
+}
+
+Future<void> _closeCatalog(WidgetTester tester, FormCatalogSdb catalog) async {
+  // The screens unsubscribe first.
+  await tester.pumpWidget(const SizedBox());
+  await tester.runAsync(catalog.db.close);
+}
+
+Widget _app(Widget home) => MaterialApp(home: home);
+
+void main() {
+  setUpAll(initFormSdbBuilders);
+
+  testWidgets('create a form: its name, a question, saved at version 1', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var catalog = await _openCatalog(tester, 'create.db');
+    var opened = <String>[];
+    await tester.pumpWidget(
+      _app(
+        FormsScreen(
+          catalog: catalog,
+          onOpen: (context, formId) => opened.add(formId),
+        ),
+      ),
+    );
+    await _pumpUntil(tester, find.text(const FormBuilderStrings('en').noForm));
+
+    // A new form opens on its settings: its name first.
+    await tester.tap(find.byKey(const ValueKey('form_create')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('form_save')));
+    await tester.pumpAndSettle();
+    expect(find.text('Give it a name.'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('form_name')), ' Rides ');
+
+    // A choice question, its id read from its text.
+    await tester.tap(find.text('Questions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('form_question_add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('form_type_choice')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('form_question_ok')));
+    await tester.pumpAndSettle();
+    // Refused: no text, no choice.
+    expect(find.text('Write the question.'), findsOneWidget);
+    expect(find.text('Add at least one choice with a text.'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('form_question_text')),
+      'How do you come?',
+    );
+    for (var (index, text) in ['Car', 'Bike'].indexed) {
+      await tester.tap(find.byKey(const ValueKey('form_choice_add')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(ValueKey('form_choice_text_$index')),
+        text,
+      );
+    }
+    await tester.tap(find.byKey(const ValueKey('form_choice_other_1')));
+    await tester.tap(find.byKey(const ValueKey('form_question_required')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('form_question_ok')));
+    await tester.pumpAndSettle();
+    expect(find.text('How do you come? *'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('form_save')));
+    await _pumpUntil(tester, find.byKey(const ValueKey('form_create')));
+    await _settle(tester);
+    expect(opened, hasLength(1));
+
+    late List<SdbForm> forms;
+    await tester.runAsync(() async => forms = await catalog.getForms());
+    expect(forms.single.id, opened.single);
+    expect(forms.single.toFormDefinition().toMap(), {
+      'name': 'Rides',
+      'questions': [
+        {
+          'id': 'how_do_you_come',
+          'type': 'choice',
+          'text': 'How do you come?',
+          'required': true,
+          'choices': [
+            {'id': 'car', 'text': 'Car'},
+            {'id': 'bike', 'text': 'Bike', 'otherType': 'text'},
+          ],
+        },
+      ],
+      'version': 1,
+    });
+    // The list follows the database.
+    expect(find.text('Rides'), findsOneWidget);
+    expect(find.text('Draft'), findsOneWidget);
+    await _closeCatalog(tester, catalog);
+  });
+
+  testWidgets('read first: open it, then edit a question, a new version', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var catalog = await _openCatalog(tester, 'read.db');
+    late String formId;
+    await tester.runAsync(() async {
+      formId = (await catalog.addForm(
+        formBuilderTestRidesForm()
+          ..questions.v!.add(
+            CvFormQuestion()
+              ..id.v = 'broken'
+              ..type.v = formQuestionTypeChoice,
+          ),
+      )).id;
+    });
+    await tester.pumpWidget(_app(FormScreen(catalog: catalog, formId: formId)));
+    await _pumpUntil(tester, find.text('1. How do you come? *'));
+    // What each question asks, when it shows.
+    expect(find.text('Car · Bike'), findsOneWidget);
+    expect(find.text('Show if How do you come?: Car'), findsOneWidget);
+    // A question without choice: the form cannot be opened.
+    expect(find.text('3. The question has no choice.'), findsWidgets);
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('form_open')))
+          .onPressed,
+      isNull,
+    );
+
+    // Fixed elsewhere (another device): the screen follows.
+    await tester.runAsync(
+      () =>
+          catalog.updateForm(formId, (form) => form.questions.v!.removeLast()),
+    );
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('form_open')));
+    await _pumpUntil(tester, find.text('Open'));
+    late SdbForm? stored;
+    await tester.runAsync(() async => stored = await catalog.getForm(formId));
+    expect(stored!.status.v, formStatusOpen);
+    expect(stored!.version.v, 3);
+
+    // Edit, on the questions: the id of an existing question is locked.
+    await tester.tap(find.text('Questions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('form_edit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('form_question_row_1')));
+    await tester.pumpAndSettle();
+    expect(find.text(const FormBuilderStrings('en').locked), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('form_question_text')),
+      'Free seats in your car',
+    );
+    await tester.tap(find.byKey(const ValueKey('form_question_ok')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('form_save')));
+    await _pumpUntil(tester, find.text('2. Free seats in your car'));
+    await tester.runAsync(() async => stored = await catalog.getForm(formId));
+    expect(stored!.version.v, 4);
+    expect(stored!.question('seats')!.text.v, 'Free seats in your car');
+    await _closeCatalog(tester, catalog);
+  });
+
+  testWidgets('leaving the editor with changes asks first', (tester) async {
+    var catalog = await _openCatalog(tester, 'leave.db');
+    late String formId;
+    await tester.runAsync(
+      () async =>
+          formId = (await catalog.addForm(formBuilderTestRidesForm())).id,
+    );
+    await tester.pumpWidget(
+      _app(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showFormEditor(
+              context,
+              catalog: catalog,
+              formId: formId,
+              initialTab: 1,
+            ),
+            child: const Text('edit'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('edit'));
+    await _pumpUntil(tester, find.byKey(const ValueKey('form_name')));
+    // Nothing changed: leaves at once.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('edit'), findsOneWidget);
+
+    await tester.tap(find.text('edit'));
+    await _pumpUntil(tester, find.byKey(const ValueKey('form_name')));
+    await tester.enterText(find.byKey(const ValueKey('form_name')), 'Other');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Leave without saving?'), findsOneWidget);
+    await tester.tap(find.text('Stay'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('form_name')), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(find.text('edit'), findsOneWidget);
+    late SdbForm? stored;
+    await tester.runAsync(() async => stored = await catalog.getForm(formId));
+    expect(stored!.name.v, 'Rides');
+    await _closeCatalog(tester, catalog);
+  });
+
+  testWidgets('a condition on an earlier choice', (tester) async {
+    tester.view.physicalSize = const Size(1000, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var form = formBuilderTestRidesForm();
+    CvFormQuestion? result;
+    await tester.pumpWidget(
+      _app(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              result = await Navigator.push<CvFormQuestion>(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => FormQuestionEditScreen(
+                    question: CvFormQuestion()
+                      ..type.v = formQuestionTypeText
+                      ..text.v = 'Which bike?',
+                    sources: formBuilderConditionSources(form.questionList, 2),
+                    takenIds: const {'transport', 'seats'},
+                    isNew: true,
+                  ),
+                ),
+              );
+            },
+            child: const Text('add'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('add'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('form_condition_add')));
+    await tester.pumpAndSettle();
+    // On the last question with an answer by default: the integer.
+    expect(find.text('has an answer'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('form_condition_question_0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('How do you come?').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('form_condition_0_bike')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('form_question_ok')));
+    await tester.pumpAndSettle();
+    expect(result!.toMap(), {
+      'id': 'which_bike',
+      'type': 'text',
+      'text': 'Which bike?',
+      'conditions': [
+        {
+          'questionId': 'transport',
+          'choiceIds': ['bike'],
+        },
+      ],
+    });
+  });
+
+  testWidgets('the player in a Flutter app: the questions that show', (
+    tester,
+  ) async {
+    var controller = FormPlayerController(form: formBuilderTestRidesForm());
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: SingleChildScrollView(
+            child: FormQuestionsWidget(controller: controller),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('How do you come? *'), findsOneWidget);
+    expect(find.text('Free seats'), findsNothing);
+    await tester.tap(find.text('Car'));
+    await tester.pumpAndSettle();
+    expect(controller.answerOf('transport')!.choiceId.v, 'car');
+    expect(find.text('Free seats'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '9');
+    await tester.pump();
+    expect(controller.validate().keys, ['seats']);
+    await tester.pump();
+    expect(find.text('At most 8.'), findsOneWidget);
+    await tester.tap(find.text('Bike'));
+    await tester.pumpAndSettle();
+    expect(find.text('Free seats'), findsNothing);
+    expect(controller.validate(), isEmpty);
+    expect(
+      [for (var answer in controller.entryAnswers) answer.toMap()],
+      [
+        {'id': 'transport', 'choiceId': 'bike'},
+      ],
+    );
+  });
+
+  testWidgets('the preview plays the form, nothing sent', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () =>
+                showFormPreview(context, formBuilderTestRidesForm()),
+            child: const Text('preview'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('preview'));
+    await tester.pumpAndSettle();
+    expect(find.text('A preview: nothing is sent.'), findsOneWidget);
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bike'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Send'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thank you, your answers are saved.'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('form_preview_close')));
+    await tester.pumpAndSettle();
+    expect(find.text('preview'), findsOneWidget);
+  });
+
+  testWidgets('the answers: the summary, each answer, a delete', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var api = FormBuilderTestApiClient();
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: FormResultsView(
+            apiClient: api,
+            formId: 'f1',
+            form: formBuilderTestRidesForm(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2 answers'), findsOneWidget);
+    expect(find.text('1 · 50 %'), findsNWidgets(2));
+    expect(
+      find.text('Average 3.0 · Minimum 3 · Maximum 3 · Total 3'),
+      findsOneWidget,
+    );
+    // The test entry is hidden until asked.
+    expect(find.textContaining('Test'), findsNothing);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Test'), findsOneWidget);
+
+    // The cards, the last first: the test one, then e2.
+    expect(find.byType(ExpansionTile), findsNWidgets(3));
+    await tester.tap(find.byType(ExpansionTile).at(1));
+    await tester.pumpAndSettle();
+    // Its answers, in words, under the text of their question.
+    expect(find.text('Free seats'), findsNWidgets(2));
+    expect(find.text('3'), findsOneWidget);
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(api.deleted, ['e2']);
+  });
+}

@@ -85,6 +85,12 @@ class FormPlayerController {
   /// again.
   CvFormAnswer? answerOf(String? questionId) => _answers[questionId];
 
+  /// Every answer given so far, as given: those of the hidden questions and
+  /// the refused ones included (what a draft keeps, to give back to a new
+  /// controller), in the order they were first given. [entryAnswers] are
+  /// the ones to send.
+  List<CvFormAnswer> get givenAnswers => _answers.values.toList();
+
   /// Sets the answer of the question [questionId] ([answer] null or empty
   /// removes it), then works out again the questions that show. Listeners
   /// are called.

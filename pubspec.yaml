@@ -9,6 +9,7 @@ workspace:
   - packages/festenao_dartff
   - packages/festenao_firebase
   - packages/festenao_form
+  - packages/festenao_form_common
   - packages/festenao_jaspr
   - packages/festenao_lyrics
   - packages/festenao_dartff/functions
@@ -18,6 +19,7 @@ workspace:
   - packages_flutter/festenao_audio_player
   - packages_flutter/festenao_base_app
   - packages_flutter/festenao_firebase_flutter
+  - packages_flutter/festenao_form_flutter
   - packages_flutter/festenao_firebase_auth_firestore_functions_flutter
   - packages_flutter/festenao_theme
   - packages_flutter/festenao_theme/example

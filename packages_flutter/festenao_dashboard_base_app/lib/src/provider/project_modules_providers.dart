@@ -21,6 +21,9 @@ const dashboardModuleContent = 'content';
 /// The module of the quizz screens.
 const dashboardModuleQuizz = 'quizz';
 
+/// The module of the forms (tkform).
+const dashboardModuleForm = 'form';
+
 /// The modules on in the project [projectId] for the signed in user, from
 /// the local projects database: null when every module is on, or while the
 /// project is not known yet (so nothing is hidden by mistake).
