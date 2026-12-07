@@ -7,7 +7,10 @@ import 'package:festenao_form_funi/demo.dart';
 import 'package:festenao_form_funi/festenao_form_funi.dart';
 import 'package:funi_ui/funi_ui_material.dart'
     show MaterialApp, Padding, EdgeInsets, Scaffold, SingleChildScrollView;
+import 'package:funi_ui/funi_ui_renderer.dart'
+    show FuniMemoryPlatformServices, funiPlatformServices;
 import 'package:funi_ui_jaspr/funi_ui_jaspr.dart';
+import 'package:jaspr/jaspr.dart' show DomComponent;
 import 'package:jaspr_test/jaspr_test.dart';
 
 /// The button showing [text].
@@ -121,6 +124,28 @@ void main() {
       find.text('Le parking ouvre le vendredi à 14 h.'),
       findsOneComponent,
     );
+    // Its text is markdown: a strong part, a link opened in a new tab.
+    expect(
+      (find
+                  .ancestor(
+                    of: find.text('suivez les panneaux'),
+                    matching: find.tag('span'),
+                  )
+                  .evaluate()
+                  .first
+                  .component
+              as DomComponent)
+          .styles
+          ?.properties['font-weight'],
+      '700',
+    );
+    var services = funiPlatformServices;
+    addTearDown(() => funiPlatformServices = services);
+    var memory = funiPlatformServices = FuniMemoryPlatformServices();
+    await tester.click(
+      find.ancestor(of: find.text('le plan'), matching: find.tag('span')).first,
+    );
+    expect(memory.launchedUrls, [Uri.parse('https://example.com/plan')]);
     await tester.click(_button('Suivant'));
     await tester.pump();
     expect(find.text('Une remarque ?'), findsOneComponent);

@@ -2,7 +2,8 @@
 // page without a form, a link followed (its url reported), a form answered
 // and sent, a closed one opened by its url.
 import 'package:festenao_form_player/festenao_form_player.dart';
-import 'package:flutter/services.dart' show MethodCall, SystemChannels;
+import 'package:flutter/services.dart'
+    show MethodCall, SystemChannels, TextInputAction;
 import 'package:flutter/widgets.dart' show EditableText, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funi_ui/funi_ui_material.dart' show Locale;
@@ -93,5 +94,51 @@ void main() {
       find.text("Ce formulaire n'accepte plus de réponses."),
       findsOneWidget,
     );
+  });
+
+  testWidgets('one question per screen: its field focused, enter for next', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(600, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      funiUiFlutter.widget(
+        FormPlayerApp(
+          api: FormPlayerApiDemo(delay: Duration.zero),
+          respondentId: formPlayerNewRespondentId(),
+          locale: const Locale('fr'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('demo/demo'));
+    await _tap(tester, find.text('Commencer'));
+    expect(find.text('1 / 6'), findsOneWidget);
+
+    // The field of the first question has the focus: enter, empty, is
+    // refused.
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pumpAndSettle();
+    expect(find.text('Une réponse est attendue.'), findsOneWidget);
+    expect(find.text('1 / 6'), findsOneWidget);
+    await tester.enterText(find.byType(EditableText), 'Camille');
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pumpAndSettle();
+    expect(find.text('Comment venez-vous ? *'), findsOneWidget);
+    expect(find.text('2 / 6'), findsOneWidget);
+
+    // A choice: its button.
+    await _tap(tester, find.text('En voiture'));
+    await _tap(tester, find.text('Suivant'));
+    await _tap(tester, find.text('Oui'));
+    await _tap(tester, find.text('Suivant'));
+
+    // A number, focused too.
+    expect(find.text('Combien de places libres ? *'), findsOneWidget);
+    await tester.enterText(find.byType(EditableText), '2');
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pumpAndSettle();
+    expect(find.text('Quel jour arrivez-vous ?'), findsOneWidget);
+    expect(find.text('5 / 8'), findsOneWidget);
   });
 }

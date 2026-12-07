@@ -12,7 +12,7 @@ CvFormQuestionChoice _choice(String id, String text, {String? otherType}) =>
 CvFormDefinition formPlayerDemoForm({String? layout}) => CvFormDefinition()
   ..name.v = 'Venir au festival'
   ..welcome.v = 'Quelques questions pour organiser les trajets.'
-  ..description.v = 'Deux minutes, et vous pouvez revenir en arrière.'
+  ..description.v = 'Deux minutes, et vous pouvez *revenir en arrière*.'
   ..thankYou.v = 'Merci ! Nous revenons vers vous pour les trajets.'
   ..status.v = formStatusOpen
   ..layout.setValue(layout)
@@ -76,7 +76,11 @@ CvFormDefinition formPlayerDemoForm({String? layout}) => CvFormDefinition()
       ..id.v = 'info'
       ..type.v = formQuestionTypeInformation
       ..title.v = 'Presque fini'
-      ..text.v = 'Le parking ouvre le vendredi à 14 h.',
+      // Markdown, as every text of a form but those of the questions.
+      ..text.v =
+          'Le parking ouvre le vendredi à 14 h.\n\n'
+          'Pour y venir, **suivez les panneaux** ou voyez '
+          '[le plan](https://example.com/plan).',
     CvFormQuestion()
       ..id.v = 'note'
       ..type.v = formQuestionTypeText

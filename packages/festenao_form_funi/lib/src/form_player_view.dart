@@ -1,4 +1,5 @@
 import 'package:festenao_form/festenao_form.dart';
+import 'package:funi_markdown/funi_markdown.dart';
 import 'package:funi_ui/funi_ui_material.dart';
 
 import 'form_player_strings.dart';
@@ -11,6 +12,29 @@ String _isoDay(DateTime day) =>
     '${day.year.toString().padLeft(4, '0')}-'
     '${day.month.toString().padLeft(2, '0')}-'
     '${day.day.toString().padLeft(2, '0')}';
+
+/// A text of a form written in markdown (its welcome, its description, its
+/// thank you, an information): in the body style of the player, its links
+/// opening in a new tab (only `http`, `https`, `mailto` and `tel` ones),
+/// html shown as text.
+class FormPlayerMarkdown extends StatelessWidget {
+  /// The markdown text.
+  final String data;
+
+  /// The text [data].
+  const FormPlayerMarkdown(this.data, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    var theme = Theme.of(context);
+    return MarkdownBody(
+      data: data,
+      styleSheet: MarkdownStyleSheet.fromTheme(
+        theme,
+      ).copyWith(p: theme.textTheme.bodyLarge),
+    );
+  }
+}
 
 /// The player of a form, from its start screen to its thank you: one
 /// question per screen or every question on one page, as the form says
@@ -118,7 +142,7 @@ class _FormPlayerViewState extends State<FormPlayerView> {
             for (var text in [form.welcome.v, form.description.v])
               if (text != null && text.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                Text(text, style: textTheme.bodyLarge),
+                FormPlayerMarkdown(text),
               ],
             const SizedBox(height: 24),
             Align(
@@ -137,12 +161,10 @@ class _FormPlayerViewState extends State<FormPlayerView> {
           children: [
             title(),
             const SizedBox(height: 12),
-            Text(
-              thankYou == null || thankYou.isEmpty
-                  ? strings.thankYou
-                  : thankYou,
-              style: textTheme.bodyLarge,
-            ),
+            if (thankYou == null || thankYou.isEmpty)
+              Text(strings.thankYou, style: textTheme.bodyLarge)
+            else
+              FormPlayerMarkdown(thankYou),
           ],
         );
       case _Phase.play:
@@ -212,6 +234,10 @@ class _FormPlayerViewState extends State<FormPlayerView> {
             controller: _controller,
             question: question,
             strings: strings,
+            autofocus: true,
+            onSubmitted: () {
+              _controller.next();
+            },
           )
         else
           Text(strings.ready, style: Theme.of(context).textTheme.titleMedium),
@@ -278,12 +304,24 @@ class FormQuestionView extends StatefulWidget {
   /// The texts of the player.
   final FormPlayerStrings strings;
 
+  /// Called by Enter in a one-line field of the question (its text, its
+  /// number, the value of an "other" choice), as Typeform: the next
+  /// question. Null: Enter moves the focus to the next field (every
+  /// question on one page).
+  final VoidCallback? onSubmitted;
+
+  /// Whether the field of the question takes the focus when shown (one
+  /// question per screen: the respondent types at once).
+  final bool autofocus;
+
   /// The view of [question], its answer in [controller].
   const FormQuestionView({
     super.key,
     required this.controller,
     required this.question,
     required this.strings,
+    this.onSubmitted,
+    this.autofocus = false,
   });
 
   @override
@@ -357,9 +395,12 @@ class _FormQuestionViewState extends State<FormQuestionView> {
         padding: const EdgeInsets.only(left: 16, top: 4),
         child: TextField(
           controller: _other,
+          autofocus: widget.autofocus,
           keyboardType: choice.otherType.v == formOtherTypeInt
               ? TextInputType.number
               : TextInputType.text,
+          textInputAction: TextInputAction.next,
+          onEditingComplete: widget.onSubmitted,
           decoration: InputDecoration(
             labelText: widget.strings.other,
             border: const OutlineInputBorder(),
@@ -378,10 +419,14 @@ class _FormQuestionViewState extends State<FormQuestionView> {
         return [
           TextField(
             controller: _text,
+            autofocus: widget.autofocus,
             maxLines: multiline ? 4 : 1,
             keyboardType: question.textFormat.v == formTextFormatEmail
                 ? TextInputType.emailAddress
                 : (multiline ? TextInputType.multiline : TextInputType.text),
+            // Enter in a multiline text: a new line.
+            textInputAction: multiline ? null : TextInputAction.next,
+            onEditingComplete: multiline ? null : widget.onSubmitted,
             decoration: const InputDecoration(border: OutlineInputBorder()),
             onChanged: (value) => _set(CvFormAnswer()..text.v = value),
           ),
@@ -409,7 +454,10 @@ class _FormQuestionViewState extends State<FormQuestionView> {
           ],
           TextField(
             controller: _text,
+            autofocus: widget.autofocus,
             keyboardType: TextInputType.number,
+            textInputAction: TextInputAction.next,
+            onEditingComplete: widget.onSubmitted,
             decoration: const InputDecoration(border: OutlineInputBorder()),
             onChanged: (value) {
               var number = int.tryParse(value.trim());
@@ -543,12 +591,14 @@ class _FormQuestionViewState extends State<FormQuestionView> {
           const SizedBox(height: 4),
         ],
         if (text != null && text.isNotEmpty)
-          Text(
-            question.isRequired ? '$text *' : text,
-            style: question.hasAnswer
-                ? theme.textTheme.titleMedium
-                : theme.textTheme.bodyLarge,
-          ),
+          if (question.hasAnswer)
+            Text(
+              question.isRequired ? '$text *' : text,
+              style: theme.textTheme.titleMedium,
+            )
+          else
+            // An information: markdown.
+            FormPlayerMarkdown(text),
         if (hint != null && hint.isNotEmpty) ...[
           const SizedBox(height: 4),
           Text(hint, style: theme.textTheme.bodySmall),

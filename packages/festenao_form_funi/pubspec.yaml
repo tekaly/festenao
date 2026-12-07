@@ -21,6 +21,11 @@ dependencies:
     git:
       url: https://github.com/tekaly/funi
       path: funi_ui
+  # The texts of a form (welcome, description, thank you, information).
+  funi_markdown:
+    git:
+      url: https://github.com/tekaly/funi
+      path: funi_markdown
 
 dev_dependencies:
   test: ">=1.31.0"

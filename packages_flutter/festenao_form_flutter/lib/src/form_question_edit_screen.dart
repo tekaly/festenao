@@ -326,6 +326,10 @@ class _FormQuestionEditScreenState extends State<FormQuestionEditScreen> {
                   labelText: question.hasAnswer
                       ? strings.questionText
                       : strings.informationText,
+                  // The text of an information is markdown.
+                  helperText: question.hasAnswer
+                      ? null
+                      : strings.markdownHelper,
                   border: const OutlineInputBorder(),
                   errorText: _textError,
                 ),

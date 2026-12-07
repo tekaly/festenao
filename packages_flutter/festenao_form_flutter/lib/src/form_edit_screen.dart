@@ -470,6 +470,8 @@ class _FormEditScreenState extends State<FormEditScreen>
         textCapitalization: TextCapitalization.sentences,
         decoration: InputDecoration(
           labelText: label,
+          // The player draws them as markdown.
+          helperText: strings.markdownHelper,
           border: const OutlineInputBorder(),
           alignLabelWithHint: true,
         ),

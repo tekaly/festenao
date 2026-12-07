@@ -4,4 +4,4 @@ library;
 
 export 'src/form_player_strings.dart' show FormPlayerStrings;
 export 'src/form_player_view.dart'
-    show FormPlayerSend, FormPlayerView, FormQuestionView;
+    show FormPlayerMarkdown, FormPlayerSend, FormPlayerView, FormQuestionView;

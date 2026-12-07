@@ -190,6 +190,13 @@ class FormBuilderStrings {
   /// The thank you text of a form.
   String get thankYou => _t('Thank you text', 'Texte de remerciement');
 
+  /// Under a text the player shows as markdown (the welcome, the
+  /// description, the thank you, an information).
+  String get markdownHelper => _t(
+    'Markdown: **bold**, *italic*, [link](https://…), - list',
+    'Markdown : **gras**, *italique*, [lien](https://…), - liste',
+  );
+
   /// The status of a form.
   String get status => _t('Status', 'Statut');
 

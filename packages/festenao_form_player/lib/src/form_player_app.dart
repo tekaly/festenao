@@ -602,12 +602,13 @@ class _FormPageState extends State<_FormPage> {
       children: [
         Text(form.name.v ?? '', style: textTheme.headlineSmall),
         const SizedBox(height: 12),
-        Text(
-          thankYou == null || thankYou.isEmpty
-              ? FormPlayerStrings.of(form.effectiveLanguage).thankYou
-              : thankYou,
-          style: textTheme.bodyLarge,
-        ),
+        if (thankYou == null || thankYou.isEmpty)
+          Text(
+            FormPlayerStrings.of(form.effectiveLanguage).thankYou,
+            style: textTheme.bodyLarge,
+          )
+        else
+          FormPlayerMarkdown(thankYou),
       ],
     );
   }
@@ -636,7 +637,7 @@ class _FormPageState extends State<_FormPage> {
         Text(form?.name.v ?? '', style: textTheme.headlineSmall),
         if (description != null && description.isNotEmpty) ...[
           const SizedBox(height: 12),
-          Text(description, style: textTheme.bodyLarge),
+          FormPlayerMarkdown(description),
         ],
         const SizedBox(height: 12),
         Text(
