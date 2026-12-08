@@ -4,6 +4,8 @@ import 'package:festenao_common/fs/file_system_explorer.dart';
 import 'package:fs_shim/fs.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tekartik_app_flutter_fs/fs.dart' as app_fs;
+import 'package:tekartik_firebase_tools_common/firebase_manager.dart'
+    show GoogleAccessTokenClient;
 
 import '../file_system_create_action.dart';
 import '../file_system_root_picker.dart';
@@ -81,6 +83,14 @@ class AdminExplorerScreen extends StatefulWidget {
   /// whose document was never written).
   final FestenaoAdminFirebase? firebase;
 
+  /// The accounts logged in on the machine (`firebase login`, `gcloud auth
+  /// login`) the credentials of a project id only are reached as, through
+  /// the rest apis ([AdminCredentialsKind.firebaseLogin],
+  /// [AdminCredentialsKind.gcloudLogin]); `adminAccessTokenProvider` of
+  /// `admin_explorer_io.dart` on a desktop. Null when the build cannot use
+  /// them (the web): such credentials then say so rather than opening.
+  final AdminAccessTokenProvider? accessTokenProvider;
+
   /// The roots the file system explorer offers, [adminFileSystemRoots] by
   /// default.
   final List<FileSystemRoot>? roots;
@@ -121,6 +131,7 @@ class AdminExplorerScreen extends StatefulWidget {
     super.key,
     required this.credentialsDb,
     this.firebase,
+    this.accessTokenProvider,
     this.roots,
     this.fileSystem,
     this.createActions,
@@ -148,51 +159,59 @@ class _AdminExplorerScreenState extends State<AdminExplorerScreen> {
     _loading = credentialsDb.current();
   });
 
-  /// The firebase of the credentials last opened, and what tells them apart
-  /// (the service account json, the gcloud project).
+  /// The firebase of the credentials last opened, what tells them apart
+  /// (the service account json, the project and how it is reached) and the
+  /// client of a login, closed with it.
   ///
   /// Firebase has one default app per process, so the explorers share it
   /// while the credentials stay the same; it is deleted when other ones are
   /// opened, and when the screen goes.
-  (String, Future<FirebaseContext>)? _firebase;
+  (String, Future<FirebaseContext>, GoogleAccessTokenClient?)? _firebase;
 
   Future<FirebaseContext> _firebaseContext(
     String key,
-    Future<FirebaseContext> Function() init,
-  ) async {
+    Future<FirebaseContext> Function() init, {
+    GoogleAccessTokenClient? client,
+  }) async {
     var current = _firebase;
     if (current != null) {
       if (current.$1 == key) {
+        client?.close();
         return current.$2;
       }
       _firebase = null;
-      await _deleteFirebase(current.$2);
+      await _deleteFirebase(current);
     }
     var context = init();
-    _firebase = (key, context);
+    _firebase = (key, context, client);
     try {
       return await context;
     } catch (_) {
       if (_firebase?.$2 == context) {
         _firebase = null;
+        client?.close();
       }
       rethrow;
     }
   }
 
-  static Future<void> _deleteFirebase(Future<FirebaseContext> context) async {
+  static Future<void> _deleteFirebase(
+    (String, Future<FirebaseContext>, GoogleAccessTokenClient?) firebase,
+  ) async {
+    var (_, context, client) = firebase;
     try {
       await (await context).firebaseApp.delete();
     } catch (_) {
       // It never initialized, or is gone already.
     }
+    client?.close();
   }
 
   @override
   void dispose() {
     var current = _firebase;
     if (current != null) {
-      _deleteFirebase(current.$2);
+      _deleteFirebase(current);
     }
     super.dispose();
   }
@@ -236,6 +255,31 @@ class _AdminExplorerScreenState extends State<AdminExplorerScreen> {
       _snack('Pick a set of credentials first');
       return null;
     }
+    var kind = credentials.kind;
+    if (kind.loginAuth != null) {
+      var projectId = credentials.projectId.v ?? '';
+      if (projectId.isEmpty) {
+        _snack('No project for ${credentials.displayName}');
+        return null;
+      }
+      var provider = widget.accessTokenProvider?.call(kind);
+      if (provider == null) {
+        _snack('This build cannot reach a project as the ${kind.label}');
+        return null;
+      }
+      // gcloud wants the project billed for the calls of its user.
+      var client = GoogleAccessTokenClient(
+        provider,
+        quotaProjectId: kind == AdminCredentialsKind.gcloudLogin
+            ? projectId
+            : null,
+      );
+      return _firebaseContext(
+        '${kind.name}:$projectId',
+        () => _firebaseAccess.initWithClient(projectId, client),
+        client: client,
+      );
+    }
     if (credentials.isGcloud) {
       var projectId = credentials.projectId.v ?? '';
       if (projectId.isEmpty) {
@@ -257,6 +301,18 @@ class _AdminExplorerScreenState extends State<AdminExplorerScreen> {
       () => _firebaseAccess.initWithServiceAccount(serviceAccountMap),
     );
   }
+
+  /// How [credentials] reach their project, for the user: the account and
+  /// the apis.
+  String _credentialsWay(AdminCredentials credentials) =>
+      switch (credentials.kind) {
+        AdminCredentialsKind.serviceAccount =>
+          'through the ${_firebaseAccess.name}',
+        AdminCredentialsKind.applicationDefault =>
+          'as the application default credentials, '
+              'through the ${_firebaseAccess.name}',
+        var kind => 'as the ${kind.label}, through the rest apis',
+      };
 
   /// The users of the project, through the auth of the credentials, which
   /// lists them.
@@ -401,13 +457,13 @@ class _AdminExplorerScreenState extends State<AdminExplorerScreen> {
                     ? 'None selected'
                     : '${credentials.displayName} '
                           '(${credentials.projectId.v ?? 'no project'}), '
-                          '${credentials.isGcloud ? 'as the gcloud user, ' : ''}'
-                          'through the ${_firebaseAccess.name}',
+                          '${_credentialsWay(credentials)}',
               ),
               onTap: () async {
                 await goToAdminCredentialsScreen(
                   context,
                   credentialsDb: credentialsDb,
+                  accessTokenProvider: widget.accessTokenProvider,
                 );
                 _reload();
               },
@@ -482,6 +538,7 @@ Future<void> goToAdminExplorerScreen(
   BuildContext context, {
   required AdminCredentialsDb credentialsDb,
   FestenaoAdminFirebase? firebase,
+  AdminAccessTokenProvider? accessTokenProvider,
   List<FileSystemRoot>? roots,
   FileSystem? fileSystem,
   List<FileSystemCreateAction>? createActions,
@@ -496,6 +553,7 @@ Future<void> goToAdminExplorerScreen(
     builder: (_) => AdminExplorerScreen(
       credentialsDb: credentialsDb,
       firebase: firebase,
+      accessTokenProvider: accessTokenProvider,
       roots: roots,
       fileSystem: fileSystem,
       createActions: createActions,

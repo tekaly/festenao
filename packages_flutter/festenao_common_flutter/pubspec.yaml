@@ -117,6 +117,10 @@ dependencies:
       path: packages/web_splash
 
   material_ui: ">=1.5.0"
+  tekartik_firebase_tools_common:
+    git:
+      url: https://github.com/tekartik/firebase_tools.dart
+      path: packages/firebase_tools_common
 dev_dependencies:
   flutter_test:
     sdk: flutter

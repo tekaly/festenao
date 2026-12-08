@@ -2,12 +2,14 @@ import 'package:festenao_common/festenao_firebase.dart' show FirebaseContext;
 import 'package:festenao_common/festenao_firestore.dart';
 import 'package:festenao_common/firebase/firebase_service_account.dart';
 import 'package:festenao_common/firebase/firestore_database.dart';
+import 'package:http/http.dart' show Client;
 
-/// How an admin build reaches a firebase project with a service account.
+/// How an admin build reaches a firebase project: with a service account, or
+/// as a user owning it (a client sending the user's Google OAuth token).
 ///
 /// [festenaoAdminFirebaseRest] works everywhere (the web included); the admin
 /// sdk one (`festenaoAdminFirebaseAdminSdk` of `firebase_admin_sdk.dart`, io
-/// only) also lists the documents that do not exist.
+/// only) also takes the application default credentials.
 abstract class FestenaoAdminFirebase {
   /// What the user is told it goes through: `rest apis`, `admin sdk`.
   String get name;
@@ -23,6 +25,16 @@ abstract class FestenaoAdminFirebase {
   /// The admin sdk only (io), an [UnsupportedError] for the rest apis.
   Future<FirebaseContext> initWithApplicationDefault(String projectId);
 
+  /// Firestore, auth (an admin) and storage of [projectId] through the rest
+  /// apis whatever the implementation, as whoever [client] authorizes its
+  /// requests as: a user owning the project, its Google OAuth token sent by
+  /// a `GoogleAccessTokenClient` (tekartik_firebase_tools_common) on the
+  /// `firebase login` or gcloud account; no service account needed
+  /// ([festenaoInitFirebaseWithClient]). Deleting the app leaves [client]
+  /// open.
+  Future<FirebaseContext> initWithClient(String projectId, Client client) =>
+      festenaoInitFirebaseWithClient(projectId: projectId, client: client);
+
   /// The ids of the documents of [collectionPath], the ones that do not exist
   /// but hold sub collections included; null when [firestore] cannot list
   /// them (a query only returns the existing ones).
@@ -32,7 +44,35 @@ abstract class FestenaoAdminFirebase {
   );
 }
 
-class _FestenaoAdminFirebaseRest implements FestenaoAdminFirebase {
+/// The ids of the documents of [collectionPath] through
+/// [CollectionReference.listDocuments], every page: the missing documents
+/// included where [firestore] lists them (the rest apis as an admin, a
+/// service account or a user owning the project), the existing ones
+/// otherwise; null when its service cannot list missing documents at all.
+Future<List<String>?> festenaoAdminListDocumentIds(
+  Firestore firestore,
+  String collectionPath,
+) async {
+  if (!firestore.service.supportsListMissingDocuments) {
+    return null;
+  }
+  var collection = firestore.collection(collectionPath);
+  var ids = <String>[];
+  String? pageToken;
+  do {
+    var result = await collection.listDocuments(
+      options: FirestoreListDocumentsOptions(
+        pageSize: 300,
+        pageToken: pageToken,
+      ),
+    );
+    ids.addAll(result.refs.map((ref) => ref.id));
+    pageToken = result.nextPageToken;
+  } while (pageToken != null);
+  return ids;
+}
+
+class _FestenaoAdminFirebaseRest extends FestenaoAdminFirebase {
   @override
   String get name => 'rest apis';
 
@@ -45,18 +85,19 @@ class _FestenaoAdminFirebaseRest implements FestenaoAdminFirebase {
   @override
   Future<FirebaseContext> initWithApplicationDefault(String projectId) =>
       throw UnsupportedError(
-        'The gcloud credentials of $projectId need the admin sdk, '
-        'the rest apis take a service account',
+        'The application default credentials of $projectId need the admin '
+        'sdk, the rest apis take a service account or a user client',
       );
 
   @override
   Future<List<String>?> listDocumentIds(
     Firestore firestore,
     String collectionPath,
-  ) async => null;
+  ) => festenaoAdminListDocumentIds(firestore, collectionPath);
 }
 
-/// The rest apis: web compatible, the missing documents are not listed.
+/// The rest apis: web compatible, the missing documents listed as an admin
+/// (a service account, a user owning the project).
 final FestenaoAdminFirebase festenaoAdminFirebaseRest =
     _FestenaoAdminFirebaseRest();
 

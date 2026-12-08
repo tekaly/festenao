@@ -4,6 +4,7 @@ import 'package:festenao_common_flutter/admin_explorer_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:idb_shim/sdb.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tekartik_firebase_tools_common/firebase_manager.dart';
 
 /// A service account that looks like one, without being a real key.
 String _serviceAccount({String projectId = 'demo-project'}) => jsonEncode({
@@ -115,6 +116,82 @@ void main() {
       await db.close();
     });
 
+    test('holds a project reached as a login of the machine', () async {
+      var db = await _newDb();
+      var id = await db.addProject(
+        label: 'Demo',
+        projectId: 'demo-project',
+        kind: AdminCredentialsKind.firebaseLogin,
+      );
+      var credentials = (await db.get(id))!;
+      expect(credentials.kind, AdminCredentialsKind.firebaseLogin);
+      expect(credentials.auth.v, adminCredentialsAuthFirebase);
+      expect(credentials.isGcloud, isFalse);
+      expect(credentials.projectId.v, 'demo-project');
+      expect(credentials.serviceAccountMap, isNull);
+      expect(
+        adminCredentialsSubtitle(credentials),
+        'demo-project (Firebase login)',
+      );
+
+      await db.putProject(
+        id,
+        projectId: 'other-project',
+        kind: AdminCredentialsKind.gcloudLogin,
+      );
+      credentials = (await db.get(id))!;
+      expect(credentials.kind, AdminCredentialsKind.gcloudLogin);
+      expect(credentials.auth.v, adminCredentialsAuthGcloud);
+      expect(credentials.displayName, 'other-project');
+
+      // The application default credentials, as putGcloud.
+      await db.putProject(
+        id,
+        projectId: 'demo-project',
+        kind: AdminCredentialsKind.applicationDefault,
+      );
+      credentials = (await db.get(id))!;
+      expect(credentials.kind, AdminCredentialsKind.applicationDefault);
+      expect(credentials.auth.v, isNull);
+      expect(credentials.isGcloud, isTrue);
+
+      // A service account is not a project id only.
+      expect(
+        () => db.putProject(
+          id,
+          projectId: 'demo-project',
+          kind: AdminCredentialsKind.serviceAccount,
+        ),
+        throwsArgumentError,
+      );
+
+      // A service account written over it is one again.
+      await db.addProject(
+        projectId: 'demo-project',
+        kind: AdminCredentialsKind.firebaseLogin,
+      );
+      await db.put(id, serviceAccount: _serviceAccount());
+      credentials = (await db.get(id))!;
+      expect(credentials.kind, AdminCredentialsKind.serviceAccount);
+      expect(adminCredentialsSubtitle(credentials), 'demo-project');
+      await db.close();
+    });
+
+    test('the kinds', () {
+      expect(AdminCredentialsKind.values.map((kind) => kind.loginAuth), [
+        null,
+        'firebase',
+        'gcloud',
+        null,
+      ]);
+      expect(AdminCredentialsKind.values.map((kind) => kind.isProjectOnly), [
+        false,
+        true,
+        true,
+        true,
+      ]);
+    });
+
     test('lists them by name', () async {
       var db = await _newDb();
       await db.add(label: 'zulu', serviceAccount: _serviceAccount());
@@ -163,13 +240,13 @@ void main() {
       );
       await _settle(tester);
       expect(
-        find.text(
-          'No credentials yet, add a service account or a gcloud project',
-        ),
+        find.text('No credentials yet, add a project or a service account'),
         findsOneWidget,
       );
 
       await tester.tap(find.byIcon(Icons.add));
+      await _settle(tester);
+      await tester.tap(find.text('Service account'));
       await _settle(tester);
       await tester.enterText(find.byType(TextField).first, 'Demo');
       await tester.enterText(find.byType(TextField).last, _serviceAccount());
@@ -188,6 +265,68 @@ void main() {
       await db.close();
     });
 
+    _testWidgets('adds a project as the firebase login, the default', (
+      tester,
+    ) async {
+      var db = await _newDb();
+      await tester.pumpWidget(
+        MaterialApp(home: AdminCredentialsScreen(credentialsDb: db)),
+      );
+      await _settle(tester);
+
+      await tester.tap(find.byIcon(Icons.add));
+      await _settle(tester);
+      // The project id only, typed: no account to pick it from.
+      expect(find.text('Project id'), findsOneWidget);
+      expect(find.byIcon(Icons.paste), findsNothing);
+      expect(find.byIcon(Icons.list), findsNothing);
+      await tester.enterText(find.byType(TextField).last, 'demo-project');
+      await tester.tap(find.byIcon(Icons.save));
+      await _settle(tester);
+
+      expect(find.text('demo-project (Firebase login)'), findsOneWidget);
+      var credentials = (await db.list()).single;
+      expect(credentials.kind, AdminCredentialsKind.firebaseLogin);
+      expect(credentials.projectId.v, 'demo-project');
+
+      // No json to copy, the kind kept on edit.
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await _settle(tester);
+      expect(find.text('Copy the json'), findsNothing);
+      await tester.tap(find.text('Edit'));
+      await _settle(tester);
+      await tester.tap(find.text('gcloud login'));
+      await _settle(tester);
+      await tester.tap(find.byIcon(Icons.save));
+      await _settle(tester);
+      expect(find.text('demo-project (gcloud login)'), findsOneWidget);
+      expect((await db.list()).single.kind, AdminCredentialsKind.gcloudLogin);
+      await db.close();
+    });
+
+    _testWidgets('picks the project among the account ones', (tester) async {
+      var db = await _newDb();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AdminCredentialsScreen(
+            credentialsDb: db,
+            accessTokenProvider: (kind) =>
+                kind.loginAuth == null ? null : _FakeTokenProvider(),
+          ),
+        ),
+      );
+      await _settle(tester);
+
+      await tester.tap(find.byIcon(Icons.add));
+      await _settle(tester);
+      expect(find.byIcon(Icons.list), findsOneWidget);
+      // Not for the application default credentials.
+      await tester.tap(find.text('Application default'));
+      await _settle(tester);
+      expect(find.byIcon(Icons.list), findsNothing);
+      await db.close();
+    });
+
     _testWidgets('adds a gcloud project', (tester) async {
       var db = await _newDb();
       await tester.pumpWidget(
@@ -197,7 +336,7 @@ void main() {
 
       await tester.tap(find.byIcon(Icons.add));
       await _settle(tester);
-      await tester.tap(find.text('As the gcloud user'));
+      await tester.tap(find.text('Application default'));
       await _settle(tester);
       // The project id instead of the json, nothing to paste.
       expect(find.text('Service account json'), findsNothing);
@@ -210,7 +349,7 @@ void main() {
       await tester.enterText(find.byType(TextField).last, 'demo-project');
       await tester.tap(find.byIcon(Icons.save));
       await _settle(tester);
-      expect(find.text('demo-project (gcloud user)'), findsOneWidget);
+      expect(find.text('demo-project (Application default)'), findsOneWidget);
       var credentials = (await db.list()).single;
       expect(credentials.isGcloud, isTrue);
       expect(credentials.projectId.v, 'demo-project');
@@ -230,6 +369,8 @@ void main() {
       await _settle(tester);
 
       await tester.tap(find.byIcon(Icons.add));
+      await _settle(tester);
+      await tester.tap(find.text('Service account'));
       await _settle(tester);
       await tester.enterText(find.byType(TextField).last, 'not json');
       await tester.tap(find.byIcon(Icons.save));
@@ -304,6 +445,34 @@ void main() {
       expect(find.text('As Demo, listed'), findsOneWidget);
       await db.close();
     });
+
+    _testWidgets('a login the build cannot use says so', (tester) async {
+      var db = await _newDb();
+      var id = await db.addProject(
+        label: 'Demo',
+        projectId: 'demo-project',
+        kind: AdminCredentialsKind.firebaseLogin,
+      );
+      await db.setCurrentId(id);
+      await tester.pumpWidget(
+        MaterialApp(home: AdminExplorerScreen(credentialsDb: db)),
+      );
+      await _settle(tester);
+
+      expect(
+        find.text(
+          'Demo (demo-project), as the Firebase login, through the rest apis',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Apps'));
+      await _settle(tester);
+      expect(
+        find.text('This build cannot reach a project as the Firebase login'),
+        findsOneWidget,
+      );
+      await db.close();
+    });
   });
 
   group('admin roots', () {
@@ -324,4 +493,11 @@ void main() {
       expect(roots.map((root) => root.name), isNot(contains('Home')));
     });
   });
+}
+
+/// A token provider that is never asked for a token.
+class _FakeTokenProvider implements GoogleAccessTokenProvider {
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName}');
 }

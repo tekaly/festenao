@@ -1,5 +1,11 @@
-/// The io side of an admin build (linux, macos, windows): the service accounts
-/// this machine holds, and firebase through the admin sdk.
+/// The io side of an admin build (linux, macos, windows): the accounts logged
+/// in on this machine and the service accounts it holds, and firebase through
+/// the admin sdk.
+///
+/// [adminAccessTokenProvider] gives the accounts of `firebase login` and
+/// `gcloud auth login`: a project id is all the credentials then need
+/// ([AdminCredentialsKind.firebaseLogin], the default of a new set), the
+/// account an owner or an editor of the project.
 ///
 /// [adminCredentialsImportFound] copies the service account of
 /// `.local/service_account_enc.json` in the directory the app was started
@@ -24,11 +30,13 @@
 ///   context,
 ///   credentialsDb: credentialsDb,
 ///   firebase: festenaoAdminFirebaseAdminSdk,
+///   accessTokenProvider: adminAccessTokenProvider(),
 /// );
 /// ```
 library;
 
 import 'package:festenao_common/firebase/festenao_service_account_io.dart';
+import 'package:tekartik_firebase_tools_common/firebase_manager_io.dart';
 
 import 'src/admin/admin_credentials.dart';
 
@@ -44,6 +52,41 @@ export 'package:festenao_common/firebase/festenao_service_account_io.dart'
         festenaoServiceAccountLocalEncPath;
 export 'package:festenao_common/firebase/firebase_admin_sdk.dart'
     show festenaoAdminFirebaseAdminSdk;
+
+/// The accounts logged in on this machine, the [AdminAccessTokenProvider] of
+/// the admin screens (`accessTokenProvider` of `goToAdminExplorerScreen`).
+///
+/// - [AdminCredentialsKind.firebaseLogin]: the account of `firebase login`
+///   ([FirebaseCliAccessTokenProvider], reading
+///   `~/.config/configstore/firebase-tools.json`). Its token is refreshed
+///   with the OAuth client of the Firebase CLI, [firebaseCliClientId] and
+///   [firebaseCliClientSecret] (or `FIREBASE_CLIENT_ID` and
+///   `FIREBASE_CLIENT_SECRET`); without them, the token the CLI last cached
+///   is used while valid, then the CLI refreshes it (`firebase
+///   projects:list`, its `refreshWithCli`; `firebase` on the PATH).
+/// - [AdminCredentialsKind.gcloudLogin]: the account of `gcloud auth login`
+///   ([GcloudAccessTokenProvider], `gcloud auth print-access-token`).
+///
+/// Null for the other kinds. One provider per account, kept for the next
+/// calls: it caches its token.
+AdminAccessTokenProvider adminAccessTokenProvider({
+  String? firebaseCliClientId,
+  String? firebaseCliClientSecret,
+}) {
+  var providers = <AdminCredentialsKind, GoogleAccessTokenProvider>{};
+  return (kind) {
+    var auth = kind.loginAuth;
+    if (auth == null) {
+      return null;
+    }
+    return providers[kind] ??= googleAccessTokenProviderFromName(
+      auth,
+      firebaseCliClientId: firebaseCliClientId,
+      firebaseCliClientSecret: firebaseCliClientSecret,
+      firebaseCliRefresh: true,
+    );
+  };
+}
 
 /// The id the credentials of `FESTENAO_SERVICE_ACCOUNT` are kept under.
 const adminCredentialsEnvId = 'found_env';

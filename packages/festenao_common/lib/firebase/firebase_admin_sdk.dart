@@ -60,7 +60,7 @@ Future<FirebaseContext> festenaoInitFirebaseAdminSdkWithApplicationDefault({
       .initSync();
 }
 
-class _FestenaoAdminFirebaseAdminSdk implements FestenaoAdminFirebase {
+class _FestenaoAdminFirebaseAdminSdk extends FestenaoAdminFirebase {
   @override
   String get name => 'admin sdk';
 
@@ -80,7 +80,8 @@ class _FestenaoAdminFirebaseAdminSdk implements FestenaoAdminFirebase {
     String collectionPath,
   ) async {
     if (firestore is! FirestoreAdminSdk) {
-      return null;
+      // A context of the rest apis (initWithClient).
+      return festenaoAdminListDocumentIds(firestore, collectionPath);
     }
     var refs = await firestore.nativeInstance
         .collection(collectionPath)

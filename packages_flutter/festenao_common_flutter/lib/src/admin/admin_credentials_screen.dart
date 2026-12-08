@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tekartik_app_cv_sdb/app_cv_sdb.dart';
+import 'package:tekartik_firebase_tools_common/firebase_manager.dart';
 
 import '../object_editor/object_editor_dialogs.dart';
 import 'admin_credentials.dart';
@@ -8,19 +9,36 @@ import 'admin_credentials.dart';
 /// A screen managing the credentials the admin app holds: add one, edit it,
 /// delete it, pick the one the firestore explorer uses.
 ///
-/// The service account is pasted as its json, and what is wrong with it is
-/// said when it is saved rather than on the first request, see
-/// [adminServiceAccountError]; or only a project id is given, reached as the
-/// gcloud user ([AdminCredentials.gcloud]).
+/// A set of credentials is a project id reached as an account logged in on
+/// the machine (`firebase login`, `gcloud auth login`, see
+/// [AdminCredentialsKind]), or a service account pasted as its json, what is
+/// wrong with it said when it is saved rather than on the first request (see
+/// [adminServiceAccountError]).
 class AdminCredentialsScreen extends StatefulWidget {
   /// Where the credentials live.
   final AdminCredentialsDb credentialsDb;
 
+  /// The accounts logged in on the machine, to pick a project among theirs;
+  /// null when the build cannot use them (the web).
+  final AdminAccessTokenProvider? accessTokenProvider;
+
   /// Credentials screen of [credentialsDb].
-  const AdminCredentialsScreen({super.key, required this.credentialsDb});
+  const AdminCredentialsScreen({
+    super.key,
+    required this.credentialsDb,
+    this.accessTokenProvider,
+  });
 
   @override
   State<AdminCredentialsScreen> createState() => _AdminCredentialsScreenState();
+}
+
+/// What the list says of [credentials] below its name: the project and, for
+/// a project id only, how it is reached.
+String adminCredentialsSubtitle(AdminCredentials credentials) {
+  var projectId = credentials.projectId.v ?? '';
+  var kind = credentials.kind;
+  return kind.isProjectOnly ? '$projectId (${kind.label})' : projectId;
 }
 
 class _AdminCredentialsScreenState extends State<AdminCredentialsScreen> {
@@ -49,6 +67,7 @@ class _AdminCredentialsScreenState extends State<AdminCredentialsScreen> {
       credentialsDb: credentialsDb,
       credentials: credentials,
       id: id,
+      accessTokenProvider: widget.accessTokenProvider,
     );
     if (saved) {
       _reload();
@@ -64,12 +83,16 @@ class _AdminCredentialsScreenState extends State<AdminCredentialsScreen> {
     _snack('Service account of ${credentials.displayName} copied');
   }
 
-  Future<void> _delete(String id, String name, {required bool gcloud}) async {
+  Future<void> _delete(
+    String id,
+    String name, {
+    required AdminCredentialsKind kind,
+  }) async {
     var confirmed = await objectEditorPromptConfirm(
       context,
       title: 'Delete $name',
-      message: gcloud
-          ? 'The project is removed from this device, the gcloud user stays '
+      message: kind.isProjectOnly
+          ? 'The project is removed from this device, the account stays '
                 'logged in.'
           : 'The service account is removed from this device.',
       confirmText: 'Delete',
@@ -107,7 +130,7 @@ class _AdminCredentialsScreenState extends State<AdminCredentialsScreen> {
         if (list.isEmpty) {
           return const Center(
             child: Text(
-              'No credentials yet, add a service account or a gcloud project',
+              'No credentials yet, add a project or a service account',
             ),
           );
         }
@@ -117,6 +140,7 @@ class _AdminCredentialsScreenState extends State<AdminCredentialsScreen> {
             var credentials = list[index];
             var id = credentials.ref.key;
             var isCurrent = id == currentId;
+            var kind = credentials.kind;
             return ListTile(
               leading: Icon(
                 isCurrent
@@ -124,16 +148,12 @@ class _AdminCredentialsScreenState extends State<AdminCredentialsScreen> {
                     : Icons.radio_button_unchecked,
               ),
               title: Text(credentials.displayName),
-              subtitle: Text(
-                credentials.isGcloud
-                    ? '${credentials.projectId.v ?? ''} (gcloud user)'
-                    : credentials.projectId.v ?? '',
-              ),
+              subtitle: Text(adminCredentialsSubtitle(credentials)),
               trailing: PopupMenuButton<String>(
                 icon: const Icon(Icons.more_vert, size: 20),
                 itemBuilder: (context) => [
                   const PopupMenuItem(value: 'edit', child: Text('Edit')),
-                  if (!credentials.isGcloud)
+                  if (!kind.isProjectOnly)
                     const PopupMenuItem(
                       value: 'copy',
                       child: Text('Copy the json'),
@@ -143,11 +163,7 @@ class _AdminCredentialsScreenState extends State<AdminCredentialsScreen> {
                 onSelected: (action) => switch (action) {
                   'edit' => _edit(credentials: credentials, id: id),
                   'copy' => _copy(credentials),
-                  'delete' => _delete(
-                    id,
-                    credentials.displayName,
-                    gcloud: credentials.isGcloud,
-                  ),
+                  'delete' => _delete(id, credentials.displayName, kind: kind),
                   _ => null,
                 },
               ),
@@ -173,8 +189,9 @@ class _AdminCredentialsScreenState extends State<AdminCredentialsScreen> {
   );
 }
 
-/// A screen entering one set of credentials: a label and the service account
-/// json, or a label and the project id reached as the gcloud user.
+/// A screen entering one set of credentials: a label and a project id
+/// reached as an account logged in on the machine (the `firebase login` one
+/// for a new set), or a label and the service account json.
 class AdminCredentialsEditScreen extends StatefulWidget {
   /// Where the credentials live.
   final AdminCredentialsDb credentialsDb;
@@ -185,12 +202,18 @@ class AdminCredentialsEditScreen extends StatefulWidget {
   /// The id it is written under, a new one when null.
   final String? id;
 
+  /// The accounts logged in on the machine: with one, the project is picked
+  /// among the Firebase projects of the account. Null when the build cannot
+  /// use them (the web): the project id is typed.
+  final AdminAccessTokenProvider? accessTokenProvider;
+
   /// Edit screen of [credentials].
   const AdminCredentialsEditScreen({
     super.key,
     required this.credentialsDb,
     this.credentials,
     this.id,
+    this.accessTokenProvider,
   });
 
   @override
@@ -207,15 +230,18 @@ class _AdminCredentialsEditScreenState
     text: widget.credentials?.serviceAccount.v ?? '',
   );
   late final _projectIdController = TextEditingController(
-    text: (widget.credentials?.isGcloud ?? false)
+    text: (widget.credentials?.kind.isProjectOnly ?? false)
         ? widget.credentials?.projectId.v ?? ''
         : '',
   );
 
-  /// Whether a project id reached as the gcloud user is entered, rather than
-  /// a service account.
-  late var _gcloud = widget.credentials?.isGcloud ?? false;
+  /// How the project is reached, the `firebase login` account for a new set.
+  late var _kind =
+      widget.credentials?.kind ?? AdminCredentialsKind.firebaseLogin;
   String? _error;
+
+  /// True while the projects of the account are read.
+  var _picking = false;
 
   @override
   void dispose() {
@@ -249,7 +275,67 @@ class _AdminCredentialsEditScreenState
     }
   }
 
-  Future<void> _saveGcloud() async {
+  /// The access token provider of the account of [_kind], null when it is
+  /// not a login or the build cannot use it.
+  GoogleAccessTokenProvider? get _loginProvider =>
+      _kind.loginAuth == null ? null : widget.accessTokenProvider?.call(_kind);
+
+  /// Lists the Firebase projects of the account of [_kind] and puts the one
+  /// picked in the project id.
+  Future<void> _pickProject() async {
+    var provider = _loginProvider;
+    if (provider == null) {
+      return;
+    }
+    setState(() => _picking = true);
+    var client = FirebaseManagerClient(tokenProvider: provider);
+    try {
+      var account = await provider.getAccountDescription();
+      var projects = await client.listProjects();
+      if (!mounted) {
+        return;
+      }
+      setState(() => _picking = false);
+      var picked = await showDialog<String>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: Text('Projects of $account'),
+          children: [
+            if (projects.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('No Firebase project'),
+              ),
+            for (var project in projects)
+              SimpleDialogOption(
+                onPressed: () => Navigator.of(context).pop(project.projectId),
+                child: ListTile(
+                  title: Text(project.projectId),
+                  subtitle: project.displayName == null
+                      ? null
+                      : Text(project.displayName!),
+                ),
+              ),
+          ],
+        ),
+      );
+      if (picked != null && mounted) {
+        setState(() {
+          _projectIdController.text = picked;
+          _error = null;
+        });
+      }
+    } catch (e) {
+      _snack('$e');
+    } finally {
+      client.close();
+      if (mounted && _picking) {
+        setState(() => _picking = false);
+      }
+    }
+  }
+
+  Future<void> _saveProject() async {
     var projectId = _projectIdController.text.trim();
     var error = adminGcloudProjectIdError(projectId);
     if (error != null) {
@@ -258,15 +344,17 @@ class _AdminCredentialsEditScreenState
     }
     var id = widget.id;
     if (id == null) {
-      await widget.credentialsDb.addGcloud(
+      await widget.credentialsDb.addProject(
         label: _labelController.text,
         projectId: projectId,
+        kind: _kind,
       );
     } else {
-      await widget.credentialsDb.putGcloud(
+      await widget.credentialsDb.putProject(
         id,
         label: _labelController.text,
         projectId: projectId,
+        kind: _kind,
       );
     }
     if (mounted) {
@@ -275,8 +363,8 @@ class _AdminCredentialsEditScreenState
   }
 
   Future<void> _save() async {
-    if (_gcloud) {
-      return _saveGcloud();
+    if (_kind.isProjectOnly) {
+      return _saveProject();
     }
     var serviceAccount = _serviceAccountController.text;
     var error = adminServiceAccountError(serviceAccount);
@@ -307,11 +395,12 @@ class _AdminCredentialsEditScreenState
     var projectId = adminServiceAccountProjectId(
       _serviceAccountController.text,
     );
+    var canPick = _loginProvider != null;
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.id == null ? 'New credentials' : 'Credentials'),
         actions: [
-          if (!_gcloud)
+          if (!_kind.isProjectOnly)
             IconButton(
               icon: const Icon(Icons.paste),
               tooltip: 'Paste the service account',
@@ -330,27 +419,59 @@ class _AdminCredentialsEditScreenState
               border: OutlineInputBorder(),
             ),
           ),
-          SwitchListTile(
-            title: const Text('As the gcloud user'),
-            subtitle: const Text(
-              'A project id only, through the application default credentials '
-              '(gcloud auth application-default login); the admin sdk only',
-            ),
-            value: _gcloud,
-            onChanged: (value) => setState(() {
-              _gcloud = value;
-              _error = null;
-            }),
-          ),
           const SizedBox(height: 16),
-          if (_gcloud)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var kind in AdminCredentialsKind.values)
+                ChoiceChip(
+                  label: Text(kind.label),
+                  selected: _kind == kind,
+                  onSelected: (_) => setState(() {
+                    _kind = kind;
+                    _error = null;
+                  }),
+                ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              _kind.description,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (_kind.isProjectOnly)
             TextField(
               controller: _projectIdController,
               decoration: InputDecoration(
                 labelText: 'Project id',
-                helperText: 'The firebase project, my-project',
+                helperText: canPick
+                    ? 'The firebase project, my-project, or pick one of the '
+                          'account'
+                    : 'The firebase project, my-project',
                 errorText: _error,
                 border: const OutlineInputBorder(),
+                suffixIcon: canPick
+                    ? (_picking
+                          ? const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            )
+                          : IconButton(
+                              icon: const Icon(Icons.list),
+                              tooltip: 'Pick a project of the account',
+                              onPressed: _pickProject,
+                            ))
+                    : null,
               ),
               onChanged: (_) => setState(() => _error = null),
             )
@@ -389,9 +510,13 @@ class _AdminCredentialsEditScreenState
 Future<void> goToAdminCredentialsScreen(
   BuildContext context, {
   required AdminCredentialsDb credentialsDb,
+  AdminAccessTokenProvider? accessTokenProvider,
 }) => Navigator.of(context).push<void>(
   MaterialPageRoute(
-    builder: (_) => AdminCredentialsScreen(credentialsDb: credentialsDb),
+    builder: (_) => AdminCredentialsScreen(
+      credentialsDb: credentialsDb,
+      accessTokenProvider: accessTokenProvider,
+    ),
   ),
 );
 
@@ -401,6 +526,7 @@ Future<bool> goToAdminCredentialsEditScreen(
   required AdminCredentialsDb credentialsDb,
   AdminCredentials? credentials,
   String? id,
+  AdminAccessTokenProvider? accessTokenProvider,
 }) async =>
     await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -408,6 +534,7 @@ Future<bool> goToAdminCredentialsEditScreen(
           credentialsDb: credentialsDb,
           credentials: credentials,
           id: id,
+          accessTokenProvider: accessTokenProvider,
         ),
       ),
     ) ??

@@ -1,8 +1,79 @@
 import 'package:festenao_common/firebase/firebase_service_account.dart';
 import 'package:tekartik_app_cv_sdb/app_cv_sdb.dart';
+import 'package:tekartik_firebase_tools_common/firebase_manager.dart';
+
+/// How a set of [AdminCredentials] reaches its project.
+enum AdminCredentialsKind {
+  /// Its service account json, pasted or found on the machine.
+  serviceAccount(
+    'Service account',
+    'The json of a key of a service account, plain or obfuscated',
+  ),
+
+  /// A project id only, as the account of `firebase login`, through the rest
+  /// apis.
+  firebaseLogin(
+    'Firebase login',
+    'A project id only, as the account of firebase login (an owner or an '
+        'editor of the project)',
+  ),
+
+  /// A project id only, as the account of `gcloud auth login`, through the
+  /// rest apis.
+  gcloudLogin(
+    'gcloud login',
+    'A project id only, as the account of gcloud auth login (an owner or '
+        'an editor of the project)',
+  ),
+
+  /// A project id only, as the application default credentials
+  /// (`gcloud auth application-default login`), through the admin sdk.
+  applicationDefault(
+    'Application default',
+    'A project id only, through the application default credentials '
+        '(gcloud auth application-default login); the admin sdk only',
+  );
+
+  /// What the user picks it by.
+  final String label;
+
+  /// What it means, one line.
+  final String description;
+
+  const AdminCredentialsKind(this.label, this.description);
+
+  /// The account logged in on the machine it uses, the name of its access
+  /// token provider (`firebase`, `gcloud`), stored in [AdminCredentials.auth];
+  /// null for a service account and the application default credentials.
+  String? get loginAuth => switch (this) {
+    firebaseLogin => adminCredentialsAuthFirebase,
+    gcloudLogin => adminCredentialsAuthGcloud,
+    serviceAccount || applicationDefault => null,
+  };
+
+  /// True when it is a project id only, no service account.
+  bool get isProjectOnly => this != serviceAccount;
+}
+
+/// The access token provider of the account a login [kind] reaches its
+/// project as ([AdminCredentialsKind.firebaseLogin],
+/// [AdminCredentialsKind.gcloudLogin]), null when the build cannot use it
+/// (the web): `adminAccessTokenProvider` of `admin_explorer_io.dart` on a
+/// desktop.
+typedef AdminAccessTokenProvider = GoogleAccessTokenProvider? Function(
+  AdminCredentialsKind kind,
+);
+
+/// [AdminCredentials.auth] of the account of `firebase login`.
+const adminCredentialsAuthFirebase = 'firebase';
+
+/// [AdminCredentials.auth] of the account of `gcloud auth login`.
+const adminCredentialsAuthGcloud = 'gcloud';
 
 /// One set of admin credentials: a service account, and what it reaches; or
-/// a project only, reached as the gcloud user ([gcloud]).
+/// a project only, reached as an account logged in on the machine ([auth]:
+/// `firebase login`, `gcloud auth login`) or as the application default
+/// credentials ([gcloud]). [kind] tells them apart.
 ///
 /// The service account is kept as the json text it was pasted as (a service
 /// account, or its obfuscated json `service_account_enc`, decoded by
@@ -23,14 +94,40 @@ class AdminCredentials extends ScvStringRecordBase {
   /// login`), [serviceAccount] then empty; the admin sdk only.
   final gcloud = CvField<bool>('gcloud');
 
+  /// The account logged in on the machine [projectId] is reached as, through
+  /// the rest apis: [adminCredentialsAuthFirebase] (`firebase login`) or
+  /// [adminCredentialsAuthGcloud] (`gcloud auth login`); [serviceAccount]
+  /// then empty, [gcloud] false. Null otherwise.
+  final auth = CvField<String>('auth');
+
   /// When it was last written.
   final updatedAt = CvField<SdbTimestamp>('updatedAt');
 
   @override
-  CvFields get fields => [label, projectId, serviceAccount, gcloud, updatedAt];
+  CvFields get fields => [
+    label,
+    projectId,
+    serviceAccount,
+    gcloud,
+    auth,
+    updatedAt,
+  ];
 
-  /// Whether the project is reached as the gcloud user, see [gcloud].
+  /// Whether the project is reached as the application default credentials
+  /// (the gcloud user of `gcloud auth application-default login`), see
+  /// [gcloud].
   bool get isGcloud => gcloud.v ?? false;
+
+  /// How the project is reached: [auth], else [gcloud], else the service
+  /// account.
+  AdminCredentialsKind get kind => switch (auth.v) {
+    adminCredentialsAuthFirebase => AdminCredentialsKind.firebaseLogin,
+    adminCredentialsAuthGcloud => AdminCredentialsKind.gcloudLogin,
+    _ =>
+      isGcloud
+          ? AdminCredentialsKind.applicationDefault
+          : AdminCredentialsKind.serviceAccount,
+  };
 
   /// What the list displays: the label, or the project id when there is none.
   String get displayName {
@@ -111,8 +208,9 @@ String? adminServiceAccountProjectId(String? text) =>
 String? adminServiceAccountError(String? text) =>
     festenaoServiceAccountTextError(text);
 
-/// What is wrong with the project id [text] of gcloud credentials, null when
-/// nothing is: a google cloud one, 6 to 30 lowercase letters, digits and
+/// What is wrong with the project id [text] of credentials without a
+/// service account ([AdminCredentialsKind.isProjectOnly]), null when nothing
+/// is: a google cloud one, 6 to 30 lowercase letters, digits and
 /// hyphens, starting with a letter.
 String? adminGcloudProjectIdError(String? text) {
   var projectId = text?.trim() ?? '';
@@ -231,6 +329,44 @@ class AdminCredentialsDb {
       ..serviceAccount.v = ''
       ..projectId.v = projectId
       ..gcloud.v = true
+      ..updatedAt.v = SdbTimestamp.now();
+    await adminCredentialsStore.record(id).put(database, credentials);
+  }
+
+  /// Adds the project [projectId] reached as [kind] (a login of the machine
+  /// or the application default credentials, not a service account),
+  /// answering the id it took.
+  Future<String> addProject({
+    String? label,
+    required String projectId,
+    required AdminCredentialsKind kind,
+  }) async {
+    var id = await _newId();
+    await putProject(id, label: label, projectId: projectId, kind: kind);
+    return id;
+  }
+
+  /// Writes the credentials of id [id] as the project [projectId] reached as
+  /// [kind]: [AdminCredentials.auth] for a login of the machine, as
+  /// [putGcloud] for the application default credentials. An
+  /// [ArgumentError] for [AdminCredentialsKind.serviceAccount] (see [put]).
+  Future<void> putProject(
+    String id, {
+    String? label,
+    required String projectId,
+    required AdminCredentialsKind kind,
+  }) async {
+    if (!kind.isProjectOnly) {
+      throw ArgumentError.value(kind, 'kind', 'a project id only kind');
+    }
+    if (kind == AdminCredentialsKind.applicationDefault) {
+      return putGcloud(id, label: label, projectId: projectId);
+    }
+    var credentials = AdminCredentials()
+      ..label.v = label ?? ''
+      ..serviceAccount.v = ''
+      ..projectId.v = projectId
+      ..auth.v = kind.loginAuth
       ..updatedAt.v = SdbTimestamp.now();
     await adminCredentialsStore.record(id).put(database, credentials);
   }

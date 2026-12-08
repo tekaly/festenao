@@ -28,4 +28,5 @@ export '../src/admin/festenao_apps_admin.dart'
         FestenaoUserAccessGrant,
         festenaoAdminFirebaseRest,
         festenaoAdminInviterUserId,
+        festenaoAdminListDocumentIds,
         festenaoAdminUserAccessLabel;

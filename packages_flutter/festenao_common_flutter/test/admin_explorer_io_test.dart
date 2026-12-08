@@ -9,6 +9,7 @@ import 'package:festenao_common_flutter/admin_explorer_flutter.dart';
 import 'package:festenao_common_flutter/admin_explorer_io.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:idb_shim/sdb.dart';
+import 'package:tekartik_firebase_tools_common/firebase_manager_io.dart';
 
 Map<String, Object?> _serviceAccount(String projectId) => {
   'type': 'service_account',
@@ -196,5 +197,18 @@ void main() {
     expect(current.isGcloud, isTrue);
     expect(current.projectId.v, 'p1');
     expect(current.serviceAccount.v, isEmpty);
+  });
+
+  test('adminAccessTokenProvider, one per login, kept', () {
+    var provider = adminAccessTokenProvider();
+    expect(provider(AdminCredentialsKind.serviceAccount), isNull);
+    expect(provider(AdminCredentialsKind.applicationDefault), isNull);
+    var firebase = provider(AdminCredentialsKind.firebaseLogin);
+    expect(firebase, isA<FirebaseCliAccessTokenProvider>());
+    expect(provider(AdminCredentialsKind.firebaseLogin), same(firebase));
+    expect(
+      provider(AdminCredentialsKind.gcloudLogin),
+      isA<GcloudAccessTokenProvider>(),
+    );
   });
 }

@@ -1,7 +1,11 @@
+import 'dart:convert';
+
 import 'package:festenao_common/admin/festenao_apps_admin.dart';
 import 'package:festenao_common/festenao_firestore.dart';
 import 'package:festenao_common/festenao_slug.dart';
 import 'package:festenao_common/firebase/firestore_database.dart';
+import 'package:http/http.dart';
+import 'package:http/testing.dart';
 import 'package:tekartik_firebase_firestore_sembast/firestore_sembast.dart';
 import 'package:test/test.dart';
 
@@ -287,5 +291,71 @@ void main() {
       ),
       throwsArgumentError,
     );
+  });
+
+  group('listDocumentIds', () {
+    test(
+      'the documents and the missing ones of the memory firestore',
+      () async {
+        await firestore.doc('app/written').set({'name': 'Written'});
+        await firestore.doc('app/missing/project/p1').set({'name': 'P1'});
+        expect(
+          await festenaoAdminListDocumentIds(firestore, 'app'),
+          unorderedEquals(['written', 'missing']),
+        );
+      },
+    );
+
+    test('as a user client: the rest apis, an admin, every page', () async {
+      var requests = <Uri>[];
+      String document(String id) =>
+          'projects/my-project/databases/(default)/documents/app/$id';
+      var client = MockClient((request) async {
+        requests.add(request.url);
+        var pageToken = request.url.queryParameters['pageToken'];
+        return Response(
+          jsonEncode(
+            pageToken == null
+                ? {
+                    'documents': [
+                      {'name': document('written')},
+                    ],
+                    'nextPageToken': 'page2',
+                  }
+                : {
+                    'documents': [
+                      {'name': document('missing')},
+                    ],
+                  },
+          ),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+      var context = await festenaoAdminFirebaseRest.initWithClient(
+        'my-project',
+        client,
+      );
+      try {
+        expect(context.firebaseApp.options.projectId, 'my-project');
+        expect(context.firebaseApp.hasAdminCredentials, isTrue);
+        expect(
+          await festenaoAdminFirebaseRest.listDocumentIds(
+            context.firestore,
+            'app',
+          ),
+          ['written', 'missing'],
+        );
+        expect(requests, hasLength(2));
+        expect(
+          requests.first.path,
+          '/v1/projects/my-project/databases/(default)/documents/app',
+        );
+        expect(requests.first.queryParameters['showMissing'], 'true');
+        expect(requests.last.queryParameters['pageToken'], 'page2');
+      } finally {
+        await context.firebaseApp.delete();
+      }
+    });
   });
 }

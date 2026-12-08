@@ -7,8 +7,10 @@
 /// behind one item of its start page.
 ///
 /// The credentials live in an sdb database of their own
-/// ([AdminCredentialsDb]), which the user manages from the app: pasting a
-/// service account, picking which one to use, deleting one. It is a plain sdb
+/// ([AdminCredentialsDb]), which the user manages from the app: a project id
+/// reached as an account logged in on the machine (`firebase login`, `gcloud
+/// auth login`, [AdminCredentialsKind], given an [AdminAccessTokenProvider]),
+/// or a pasted service account; picking which one to use, deleting one. It is a plain sdb
 /// database, so the explorer opens it like any other when something looks
 /// wrong.
 ///
@@ -17,7 +19,8 @@
 ///
 /// On linux (`admin_explorer_io.dart`), the service account of
 /// `FESTENAO_SERVICE_ACCOUNT` and the service account files are copied in the
-/// credentials, and firebase is reached through the admin sdk.
+/// credentials, firebase is reached through the admin sdk, and
+/// `adminAccessTokenProvider` gives the accounts logged in on the machine.
 ///
 /// ```dart
 /// var credentialsDb = await AdminCredentialsDb.open(sdbFactory);
@@ -55,8 +58,12 @@ export 'src/admin/admin_apps_screen.dart'
         goToAdminUserAccessScreen;
 export 'src/admin/admin_credentials.dart'
     show
+        AdminAccessTokenProvider,
         AdminCredentials,
         AdminCredentialsDb,
+        AdminCredentialsKind,
+        adminCredentialsAuthFirebase,
+        adminCredentialsAuthGcloud,
         adminCredentialsDatabaseSchema,
         adminCredentialsProjectIdIndex,
         adminCredentialsStore,
@@ -71,6 +78,7 @@ export 'src/admin/admin_credentials_screen.dart'
     show
         AdminCredentialsEditScreen,
         AdminCredentialsScreen,
+        adminCredentialsSubtitle,
         goToAdminCredentialsEditScreen,
         goToAdminCredentialsScreen;
 export 'src/admin/admin_explorer_screen.dart'
