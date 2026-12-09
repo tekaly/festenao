@@ -78,8 +78,11 @@ plus the quizz widgets and the log screens documented in their own skills
   button (snack bar through `ScaffoldMessenger.maybeOf`) and an open button
   when `onOpen` is given.
 * Standard screens: `app_screens.dart`. `FestenaoSplashScreen(logo:, title:,
-  titleColor:, error:, errorTitle:)` (a spinner while starting, the error
-  otherwise), `FestenaoAboutScreen(title:, header:, text:, setting:,
+  titleColor:, error:, errorTitle:, centerLogo:)` (a spinner while starting,
+  the error otherwise; `centerLogo: true` keeps the logo in the middle, the
+  rest under it, where the launch screens before put it: Android's, and the
+  web splash `tekaly_app_splash.js` of tekaly_assets, its logo 96 pixels),
+  `FestenaoAboutScreen(title:, header:, text:, setting:,
   versionText:, actions:)` with `FestenaoLicensesButton(label:,
   applicationName:, applicationVersion:)` among its actions, and
   `FestenaoLanguageSetting<L>(title:, automaticLabel:, value:, values:,

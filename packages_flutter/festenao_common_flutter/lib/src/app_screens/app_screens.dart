@@ -19,6 +19,13 @@ class FestenaoSplashScreen extends StatelessWidget {
   /// The line above [error] ("could not start"), none when null.
   final String? errorTitle;
 
+  /// True to keep [logo] in the middle of the screen, [title] and the
+  /// progress (or [error]) under it: the place of the logo of the launch
+  /// screens before (Android's, the web splash of tekaly_assets'
+  /// `tekaly_app_splash.js`), so that it does not move. False (the
+  /// default): the whole block centered.
+  final bool centerLogo;
+
   /// The splash of the app [title] with its [logo], [error] when it could
   /// not start.
   const FestenaoSplashScreen({
@@ -28,6 +35,7 @@ class FestenaoSplashScreen extends StatelessWidget {
     this.titleColor,
     this.error,
     this.errorTitle,
+    this.centerLogo = false,
   });
 
   @override
@@ -35,33 +43,50 @@ class FestenaoSplashScreen extends StatelessWidget {
     var error = this.error;
     var errorTitle = this.errorTitle;
     var textTheme = Theme.of(context).textTheme;
+    var below = [
+      const SizedBox(height: 16),
+      Text(
+        title,
+        style: textTheme.headlineSmall?.copyWith(
+          fontWeight: FontWeight.w800,
+          color: titleColor,
+        ),
+      ),
+      const SizedBox(height: 24),
+      if (error == null)
+        const CircularProgressIndicator()
+      else ...[
+        if (errorTitle != null) ...[
+          Text(errorTitle, style: textTheme.titleMedium),
+          const SizedBox(height: 8),
+        ],
+        SelectableText(error, textAlign: TextAlign.center),
+      ],
+    ];
+    if (centerLogo) {
+      // As much room above the logo as under it: the logo in the middle.
+      return Scaffold(
+        body: Column(
+          children: [
+            const Spacer(),
+            logo,
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Column(children: below),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Scaffold(
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            children: [
-              logo,
-              const SizedBox(height: 16),
-              Text(
-                title,
-                style: textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: titleColor,
-                ),
-              ),
-              const SizedBox(height: 24),
-              if (error == null)
-                const CircularProgressIndicator()
-              else ...[
-                if (errorTitle != null) ...[
-                  Text(errorTitle, style: textTheme.titleMedium),
-                  const SizedBox(height: 8),
-                ],
-                SelectableText(error, textAlign: TextAlign.center),
-              ],
-            ],
+            children: [logo, ...below],
           ),
         ),
       ),
