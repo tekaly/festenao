@@ -68,7 +68,8 @@ export 'package:festenao_common/firebase/firebase_admin_sdk.dart'
 ///   ([GcloudAccessTokenProvider], `gcloud auth print-access-token`).
 ///
 /// Null for the other kinds. One provider per account, kept for the next
-/// calls: it caches its token.
+/// calls: it caches its token. Their commands run in a background isolate,
+/// so the screens call them from the UI isolate.
 AdminAccessTokenProvider adminAccessTokenProvider({
   String? firebaseCliClientId,
   String? firebaseCliClientSecret,

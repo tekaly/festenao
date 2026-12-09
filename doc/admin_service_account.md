@@ -1,12 +1,67 @@
-# Admin builds and tools: the service account and the apps
+# Admin builds and tools: the credentials and the apps
 
 An admin build (the linux `main_admin_sdk.dart` of a dashboard, for
-instance) or a support tool runs as the firebase project itself, through a
-service account. This is how it finds one, and what it does with the apps.
+instance) or a support tool reaches a firebase project as a user owning it,
+a project id being all it needs, or as the project itself, through a
+service account. This is how it gets either, and what it does with the apps.
+
+## A project id only: the logins of the machine
+
+No service account to create, download or store: the admin build reaches the
+project as the account a command line tool of the machine is logged in with,
+an owner or an editor of the project. In its *Credentials* screen a new set
+is a project id and how it is reached (`AdminCredentialsKind`):
+
+- **Firebase login**, the default: the account of `firebase login`, its token
+  read in `~/.config/configstore/firebase-tools.json`. Once it expired (an
+  hour after the last firebase command), the CLI refreshes it
+  (`firebase projects:list --json`, `refreshWithCli` of
+  `FirebaseCliAccessTokenProvider`): `firebase` must be on the PATH (or in the
+  process_run user environment).
+- **gcloud login**: the account of `gcloud auth login`
+  (`gcloud auth print-access-token`), the project itself sent as the quota
+  project (the auth users require one for a gcloud user).
+- **Application default**: the application default credentials
+  (`gcloud auth application-default login`) through the admin sdk;
+  `FESTENAO_GCLOUD_PROJECT` names such a project at start (selected), with
+  `GOOGLE_CLOUD_QUOTA_PROJECT` for the auth users.
+- **Service account**: below.
+
+The list button of the project id picks one of the Firebase projects of the
+account. The two logins go through the rest apis, as an admin: firestore
+(the documents that were never written listed too), the auth users, storage.
+Their commands (gcloud, the CLI refresh) run in a background isolate, once
+for concurrent calls. `adminAccessTokenProvider()` of
+`festenao_common_flutter/admin_explorer_io.dart` gives them to the screens
+(`accessTokenProvider` of `goToAdminExplorerScreen` and
+`goToAdminCredentialsScreen`); the web build has none, its credentials are
+service accounts.
+
+A tool does the same with a `GoogleAccessTokenClient` of
+tekartik_firebase_tools_common:
+
+```dart
+var client = GoogleAccessTokenClient(
+  googleAccessTokenProviderFromName('firebase', firebaseCliRefresh: true),
+);
+var context = await festenaoAdminFirebaseRest.initWithClient(
+  'my-project',
+  client,
+);
+var firestore = context.firestore;
+var admin = FestenaoAppsAdmin(
+  firestore: firestore,
+  listDocumentIds: (path) =>
+      festenaoAdminFirebaseRest.listDocumentIds(firestore, path),
+);
+// ...
+await context.firebaseApp.delete();
+client.close();
+```
 
 ## Where the service account comes from
 
-Never from the code. In this order:
+When one is used: never from the code. In this order:
 
 1. `.local/service_account_enc.json` in the directory the build or tool is
    started from: the obfuscated json of the project that folder is about,
@@ -22,11 +77,12 @@ Never from the code. In this order:
    `<project_id>.json` per firebase project (a file already found, or holding
    the same key, is counted once).
 4. In an admin build only: pasted in its *Credentials* screen (plain or
-   obfuscated), kept in a local sdb database. The first three are copied
-   there at start (`adminCredentialsImportFound`), one entry per source (the
-   local file one per project, `found_local_<project_id>`), and stay for the
-   next runs; the local file is selected when there is one, else the
-   variable when it is set.
+   obfuscated), kept in a local sdb database, next to the project ids of
+   the logins (above). The first three are copied there at start
+   (`adminCredentialsImportFound`), one entry per source (the local file one
+   per project, `found_local_<project_id>`), and stay for the next runs; the
+   local file is selected when there is one, else `FESTENAO_GCLOUD_PROJECT`,
+   else the variable when it is set.
 
 Everything is stored unencrypted: it is for a developer machine.
 
@@ -99,7 +155,9 @@ As a global command, `festenaodash` (`bin/festenaodash.dart` of the
 festenaoprv dashboard app, on `tekartik_flutter_build/app_launcher.dart`):
 the release is built from the sources on the first run (`deploy/<platform>`,
 `lib/main_host.dart` is `main_admin_sdk.dart` for the desktop builders) and
-started in the current directory, where it finds the local file:
+started in the current directory, where it finds the local file (or start
+it anywhere and add a project id in *Credentials*, as the firebase login).
+A version bump of the app makes it rebuild itself on its next run:
 
 ```sh
 flutter pub global activate --source path festenaoprv/packages_flutter/festenaoprv_dashboard_app
@@ -117,13 +175,15 @@ FESTENAO_SERVICE_ACCOUNT=~/Downloads/sa.json flutter run -d linux -t lib/main_ad
 flutter run -d linux -t lib/main_admin_sdk.dart
 ```
 
-It reaches firebase through the admin sdk (`festenaoAdminFirebaseAdminSdk`),
-the start page saying what was found on the machine. *Admin* then offers:
+A service account or the application default credentials reach firebase
+through the admin sdk (`festenaoAdminFirebaseAdminSdk`), a login through the
+rest apis; the start page says what was found on the machine. *Admin* then
+offers:
 
 - **Apps**: every app of the project, the ones without an `app/<appId>`
-  document included (the admin sdk lists them; the rest apis only see the
-  existing documents). An app shows its users and its projects; a project its
-  users.
+  document included (the admin sdk and the rest apis as an admin list them;
+  a query only sees the existing documents). An app shows its users and its
+  projects; a project its users.
 - **Users explorer**: the auth users; *Access to the apps* on a user lists
   every app and project access they have.
 - Firestore, file system, sembast and sdb explorers.

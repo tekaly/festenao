@@ -10,7 +10,7 @@ festenao apps and their admin builds.
 | `file_system_explorer_flutter.dart` | browse a file system (`fs_shim`, io or web) and open its json, yaml, protobuf, sembast and sdb files |
 | `object_editor_flutter.dart`, `firestore_explorer_flutter.dart`, `pb_explorer_flutter.dart` | a record editor like the firestore console one, a firestore explorer, a protobuf viewer |
 | `firebase_users_explorer_flutter.dart`, `app_users_flutter.dart`, `app_user_access_flutter.dart` | the users of an auth, the users of an app (last seen, purge), its admins |
-| `admin_explorer_flutter.dart`, `admin_explorer_io.dart` | an admin build: every explorer behind service account credentials (io: desktop) |
+| `admin_explorer_flutter.dart`, `admin_explorer_io.dart` | an admin build: every explorer behind credentials, a project id as the firebase or gcloud login or a service account (io: desktop) |
 | `app_status_flutter.dart` | `FestenaoAppStatusGate`: read only and maintenance screens around the navigator |
 | `festenao_slug_flutter.dart` | `FestenaoSlugField`, a project url edited and checked against the registry |
 | `festenao_quizz_flutter.dart` | the quiz widgets (progress, control bar, podium, validation) |
