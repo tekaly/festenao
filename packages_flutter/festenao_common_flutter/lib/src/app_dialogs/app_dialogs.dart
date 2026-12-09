@@ -45,12 +45,30 @@ void festenaoShowSnack(BuildContext context, String message) {
     ..showSnackBar(SnackBar(content: Text(message)));
 }
 
+/// The agent id (a semantics identifier: the web `flt-semantics-identifier`,
+/// the Android resource-id) of the cancel button of [festenaoConfirmDialog]
+/// and [festenaoTextDialog].
+const festenaoDialogCancelId = 'dialog_cancel';
+
+/// The agent id of the confirm button of [festenaoConfirmDialog] and
+/// [festenaoTextDialog].
+const festenaoDialogConfirmId = 'dialog_confirm';
+
+/// The agent id of the field of [festenaoTextDialog].
+const festenaoDialogFieldId = 'dialog_field';
+
+/// [child], one semantics node with the agent id [id] (its label, its tap).
+Widget _withAgentId(String id, Widget child) => MergeSemantics(
+  child: Semantics(identifier: id, child: child),
+);
+
 /// Asks a yes/no question titled [title] (with [message] below when given):
 /// true when confirmed, false when cancelled or dismissed.
 ///
 /// [confirm] and [cancel] label the two buttons (the material *OK* and
 /// *Cancel* labels by default); [destructive] paints the confirm button in
-/// the error color (a deletion).
+/// the error color (a deletion). The buttons carry the agent ids
+/// [festenaoDialogCancelId] and [festenaoDialogConfirmId].
 Future<bool> festenaoConfirmDialog(
   BuildContext context, {
   required String title,
@@ -66,18 +84,24 @@ Future<bool> festenaoConfirmDialog(
       title: Text(title),
       content: message == null ? null : Text(message),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(cancel ?? labels.cancelButtonLabel),
+        _withAgentId(
+          festenaoDialogCancelId,
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(cancel ?? labels.cancelButtonLabel),
+          ),
         ),
-        FilledButton(
-          style: destructive
-              ? FilledButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.error,
-                )
-              : null,
-          onPressed: () => Navigator.of(context).pop(true),
-          child: Text(confirm ?? labels.okButtonLabel),
+        _withAgentId(
+          festenaoDialogConfirmId,
+          FilledButton(
+            style: destructive
+                ? FilledButton.styleFrom(
+                    backgroundColor: Theme.of(context).colorScheme.error,
+                  )
+                : null,
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(confirm ?? labels.okButtonLabel),
+          ),
         ),
       ],
     ),
@@ -91,7 +115,9 @@ Future<bool> festenaoConfirmDialog(
 /// [label] labels the field, [initial] fills it, [keyboardType] and
 /// [obscure] (a password) set it up; [confirm] and [cancel] label the two
 /// buttons (the material *OK* and *Cancel* labels by default). Submitting
-/// the field confirms.
+/// the field confirms. The field and the buttons carry the agent ids
+/// [festenaoDialogFieldId], [festenaoDialogCancelId] and
+/// [festenaoDialogConfirmId].
 Future<String?> festenaoTextDialog(
   BuildContext context, {
   required String title,
@@ -154,22 +180,31 @@ class _TextDialogState extends State<_TextDialog> {
     var labels = MaterialLocalizations.of(context);
     return AlertDialog(
       title: Text(widget.title),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        keyboardType: widget.keyboardType,
-        obscureText: widget.obscure,
-        decoration: InputDecoration(labelText: widget.label),
-        onSubmitted: (value) => Navigator.of(context).pop(value),
+      content: _withAgentId(
+        festenaoDialogFieldId,
+        TextField(
+          controller: _controller,
+          autofocus: true,
+          keyboardType: widget.keyboardType,
+          obscureText: widget.obscure,
+          decoration: InputDecoration(labelText: widget.label),
+          onSubmitted: (value) => Navigator.of(context).pop(value),
+        ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(widget.cancel ?? labels.cancelButtonLabel),
+        _withAgentId(
+          festenaoDialogCancelId,
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(widget.cancel ?? labels.cancelButtonLabel),
+          ),
         ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(_controller.text),
-          child: Text(widget.confirm ?? labels.okButtonLabel),
+        _withAgentId(
+          festenaoDialogConfirmId,
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(_controller.text),
+            child: Text(widget.confirm ?? labels.okButtonLabel),
+          ),
         ),
       ],
     );

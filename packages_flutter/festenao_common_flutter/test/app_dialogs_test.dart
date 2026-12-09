@@ -99,6 +99,39 @@ void main() {
     });
   });
 
+  group('agent ids', () {
+    /// The node an agent sees with the id [id] (not merged into a parent).
+    SemanticsFinder byAgentId(String id) => find.semantics.byPredicate(
+      (node) =>
+          !node.isMergedIntoParent && node.getSemanticsData().identifier == id,
+    );
+
+    testWidgets('confirm dialog, confirmed by its id', (tester) async {
+      var semantics = tester.ensureSemantics();
+      var context = await _pumpApp(tester);
+      var result = festenaoConfirmDialog(context, title: 'Delete?');
+      await tester.pumpAndSettle();
+      expect(byAgentId(festenaoDialogCancelId), findsOne);
+      tester.semantics.tap(byAgentId(festenaoDialogConfirmId));
+      await tester.pumpAndSettle();
+      expect(await result, isTrue);
+      semantics.dispose();
+    });
+
+    testWidgets('text dialog, its field and buttons', (tester) async {
+      var semantics = tester.ensureSemantics();
+      var context = await _pumpApp(tester);
+      var result = festenaoTextDialog(context, title: 'Name', initial: 'a');
+      await tester.pumpAndSettle();
+      expect(byAgentId(festenaoDialogFieldId), findsOne);
+      expect(byAgentId(festenaoDialogConfirmId), findsOne);
+      tester.semantics.tap(byAgentId(festenaoDialogCancelId));
+      await tester.pumpAndSettle();
+      expect(await result, isNull);
+      semantics.dispose();
+    });
+  });
+
   group('festenaoRunWithSnack', () {
     testWidgets('success', (tester) async {
       var context = await _pumpApp(tester);
