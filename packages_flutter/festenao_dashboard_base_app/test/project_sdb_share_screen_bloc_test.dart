@@ -147,4 +147,33 @@ void main() {
     await context.projectApiClient.deleteEntity(entityId: entityId);
     await context.projectApiClient.purgeEntity(entityId: entityId);
   });
+  test('invite link: created and deleted through the api', () async {
+    var entityId = (await context.projectApiClient.createEntity(
+      entity: FsProject()..name.v = 'Link test',
+    )).id;
+    var bloc = ProjectSdbShareScreenBloc(
+      projectId: entityId,
+      entityAccess: context.fsDatabase.projectDb,
+      apiService: context.apiService,
+    );
+    await bloc.state.firstWhere((s) => s.project != null);
+    var inviteId = await bloc.createInvite(
+      admin: false,
+      write: false,
+      read: true,
+    );
+    var fsDb = context.fsDatabase.projectDb;
+    var state = await bloc.state.firstWhere((s) => s.inviteId == inviteId);
+    expect(state.invite, isNotNull);
+    await bloc.deleteInvite(inviteId);
+    expect(bloc.state.value.inviteId, isNull);
+    expect(
+      (await fsDb.onInviteEntity(inviteId, entityId).first).exists,
+      isFalse,
+    );
+    bloc.dispose();
+
+    await context.projectApiClient.deleteEntity(entityId: entityId);
+    await context.projectApiClient.purgeEntity(entityId: entityId);
+  });
 }

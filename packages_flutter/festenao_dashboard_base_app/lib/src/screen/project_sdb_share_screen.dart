@@ -21,7 +21,12 @@ import 'package:tkcms_common/tkcms_firestore.dart';
 ///
 /// Dashboard counterpart of Notelio's `BookletShareScreen`.
 class ProjectSdbShareScreen extends StatefulWidget {
-  const ProjectSdbShareScreen({super.key});
+  /// The role selected first (an app sharing a document to read gives
+  /// [AdminAccessRole.reader]), at most the user's own; its own role when
+  /// null.
+  final AdminAccessRole? initialRole;
+
+  const ProjectSdbShareScreen({super.key, this.initialRole});
 
   @override
   State<ProjectSdbShareScreen> createState() => _ProjectSdbShareScreenState();
@@ -51,8 +56,13 @@ class _ProjectSdbShareScreenState
       write: project.isWrite,
       read: project.isRead,
     );
+    var initialRole = widget.initialRole;
     _role = _ownRole == AdminAccessRole.none
         ? AdminAccessRole.reader
+        : initialRole != null &&
+              initialRole != AdminAccessRole.none &&
+              initialRole.index < _ownRole.index
+        ? initialRole
         : _ownRole;
   }
 

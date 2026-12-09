@@ -352,12 +352,21 @@ class ProjectSdbShareScreenBloc
     return inviteId;
   }
 
-  /// Delete the invite with the given id.
+  /// Delete the invite with the given id: through the api when there is one
+  /// (as [createInvite]: rules may keep the invites server written), in
+  /// firestore otherwise.
   Future<void> deleteInvite(String inviteId) async {
-    await _projectDb.deleteInviteEntity(
-      inviteId: inviteId,
-      entityId: projectId,
-    );
+    if (emailInvitesSupported) {
+      await _apiClient.deleteEntityInvite(
+        entityId: projectId,
+        inviteId: inviteId,
+      );
+    } else {
+      await _projectDb.deleteInviteEntity(
+        inviteId: inviteId,
+        entityId: projectId,
+      );
+    }
     add(state.value.withInvite(inviteId: null, invite: null));
   }
 }
