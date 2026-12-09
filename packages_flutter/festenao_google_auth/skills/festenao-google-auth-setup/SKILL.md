@@ -57,9 +57,13 @@ auth it runs on).
   Lazy: the providers are set by the first auth screen, so Google Sign-In
   does not start (nor set its `g_state` cookie on the web) before the user
   opens one, and the call may come before `Firebase.initializeApp`.
-* The `clientId` goes to `GoogleSignIn` on every platform but Android (which
-  reads `google-services.json`): the web OAuth client id on the web, the iOS
-  client id on iOS and macOS (`xxxx.apps.googleusercontent.com`). Keep them
+* The `clientId` goes to `GoogleSignIn`: the web OAuth client id on the
+  web, the iOS client id on iOS and macOS
+  (`xxxx.apps.googleusercontent.com`). On Android it is the server client
+  id instead, so pass the web client id there too: no
+  `google-services.json` needed (a generated android project works), but
+  the firebase Android app of the package must have the SHA-1 of the
+  signing key (adding it creates the Android OAuth client). Keep them
   in the app's flavor config, picked by platform, not hard coded in the
   widget tree.
 * Everything else the library exposes comes from the re-export of
