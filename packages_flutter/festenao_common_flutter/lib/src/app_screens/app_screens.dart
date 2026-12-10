@@ -64,19 +64,24 @@ class FestenaoSplashScreen extends StatelessWidget {
       ],
     ];
     if (centerLogo) {
-      // As much room above the logo as under it: the logo in the middle.
+      // As much room above the logo as under it: the logo in the middle,
+      // the column as wide as the screen (as narrow as its content, it
+      // would sit on the left).
       return Scaffold(
-        body: Column(
-          children: [
-            const Spacer(),
-            logo,
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 32),
-                child: Column(children: below),
+        body: SizedBox(
+          width: double.infinity,
+          child: Column(
+            children: [
+              const Spacer(),
+              logo,
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 32),
+                  child: Column(children: below),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }

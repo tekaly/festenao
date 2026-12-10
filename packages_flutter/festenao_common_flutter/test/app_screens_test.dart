@@ -31,6 +31,27 @@ void main() {
       expect(find.text('Could not start'), findsOneWidget);
       expect(find.text('no firebase'), findsOneWidget);
     });
+
+    // The logo in the middle of the screen, across as well as down, as
+    // the web splash of tekaly_app_splash.js puts it.
+    for (var size in const [Size(1280, 800), Size(412, 915)]) {
+      testWidgets('centerLogo, $size', (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        const logoKey = ValueKey('logo');
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: FestenaoSplashScreen(
+              logo: SizedBox.square(key: logoKey, dimension: 96),
+              title: 'My app',
+              centerLogo: true,
+            ),
+          ),
+        );
+        expect(tester.getCenter(find.byKey(logoKey)), size.center(Offset.zero));
+      });
+    }
   });
 
   testWidgets('FestenaoAboutScreen', (tester) async {
