@@ -54,3 +54,11 @@ commands (`change <form>`, `open`, `close`, `draft`, `entries <form>`,
 `quit`) change a form while a page is open: `change` adds a required
 question, as an organizer editing a form someone is answering.
 `test/form_local_server_test.dart` drives it over http, as the page does.
+
+## Outside the workspace
+
+This package and its two runners are not members of the festenao workspace:
+each has its own git-ignored `pubspec_overrides.yaml` pointing at the local
+checkouts. A new dependency that is not pushed yet
+(`tekartik_gsheet_api_utils`, 2026-12-15) needs its path in all three, or
+their `pub get` fails, and so does the build of an app that ships this page.
