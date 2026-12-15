@@ -78,8 +78,19 @@ TkmailAwsSesCredentials(accessKeyId:, secretAccessKey:)))` of
 functions package) with the SES credentials from the function configuration
 and a sender address SES is verified for; the contaktly service of tkmail
 cannot be used, it fixes the recipient (a contact form relay).
-Not done: the pending list on the users screen. Where the code differs from
-the text below:
+Not done: the pending list on the users screen.
+
+Since 2026-11-24: `set-user-access` (`festenaoEntitySetUserAccessCommand`)
+gives a user an access by email right away when the email has an account,
+`not-found` otherwise (the share screen then sends an email invite, *Add
+now*); `super_admin` is granted only by a holder or an app super admin.
+`DashboardAppAdminsScreen` lists the admins of the app, whose invites are
+checked at sign in (`festenaoAppEntityProvider`, best effort). The festenao
+screens write the accesses through the api when the app has one; the rules
+keep the client writes of the accesses (decided 2026-11-24: not to remove,
+not to propose again).
+
+Where the code differs from the text below:
 
 - the client method `createEntityEmailInvite` is the addressed invite; the
   August convenience wrapper of that name over the link invite is gone, use

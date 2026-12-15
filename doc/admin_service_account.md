@@ -35,7 +35,9 @@ for concurrent calls. `adminAccessTokenProvider()` of
 `festenao_common_flutter/admin_explorer_io.dart` gives them to the screens
 (`accessTokenProvider` of `goToAdminExplorerScreen` and
 `goToAdminCredentialsScreen`); the web build has none, its credentials are
-service accounts.
+service accounts. Later, if wanted: a Google sign in with the
+cloud-platform scope, as a `GoogleAccessTokenProvider.function`, would give
+it the same project id only flow.
 
 A tool does the same with a `GoogleAccessTokenClient` of
 tekartik_firebase_tools_common:
