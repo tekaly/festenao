@@ -27,8 +27,14 @@ class DataTransferXFile extends DataTransferFile {
   @override
   final bool isDirectory;
 
+  /// The last part of the path: cross_file splits it on the separator of
+  /// the host only, so a Windows path written with `/` (`C:/Music/a.mp3`)
+  /// would keep its folders; `/` is never part of a file name.
   @override
-  String get name => xFile.name;
+  String get name {
+    var name = xFile.name;
+    return name.substring(name.lastIndexOf('/') + 1);
+  }
 
   /// The path of the file on the computer; null on the web (cross_file
   /// gives a blob url there) or when it has none.

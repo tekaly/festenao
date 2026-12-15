@@ -9,6 +9,9 @@ import 'package:material_ui/material_ui.dart';
 
 final _png = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 1, 2]);
 
+/// [parts] joined as the host does (a folder listed gives `\` on Windows).
+String _join(List<String> parts) => parts.join(Platform.pathSeparator);
+
 /// Sends [method] of desktop_drop's channel as the platform does.
 Future<void> _dropEvent(
   WidgetTester tester,
@@ -28,7 +31,8 @@ void main() {
     test('files, folders, links', () async {
       var folder = Directory.systemTemp.createTempSync('data_transfer');
       addTearDown(() => folder.deleteSync(recursive: true));
-      var mp3 = File('${folder.path}/a.mp3')..writeAsBytesSync([1, 2, 3]);
+      var mp3 = File(_join([folder.path, 'a.mp3']))
+        ..writeAsBytesSync([1, 2, 3]);
       var content = dataTransferContentFromDrop([
         XFile(mp3.path),
         XFile(folder.path),
@@ -36,7 +40,7 @@ void main() {
       ]);
       expect(content.files.map((file) => file.name), [
         'a.mp3',
-        folder.path.split('/').last,
+        folder.path.split(Platform.pathSeparator).last,
       ]);
       var file = content.files.first;
       expect(file.path, mp3.path);
@@ -49,14 +53,16 @@ void main() {
       expect(content.text, isNull);
 
       // The folder replaced by its files, sub folders included.
-      Directory('${folder.path}/sub').createSync();
-      File('${folder.path}/sub/c.mp3').writeAsBytesSync([4]);
+      Directory(_join([folder.path, 'sub'])).createSync();
+      File(_join([folder.path, 'sub', 'c.mp3'])).writeAsBytesSync([4]);
       expect((await content.expandFolders()).map((file) => file.path), [
         mp3.path,
         mp3.path,
-        '${folder.path}/sub/c.mp3',
+        _join([folder.path, 'sub', 'c.mp3']),
       ]);
       expect(await file.listFiles(), isEmpty);
+      // A Windows path written with /: the last part only, on every host.
+      expect(DataTransferXFile.path('C:/Music/a b.mp3').name, 'a b.mp3');
     });
 
     test('raw text', () {
@@ -93,7 +99,12 @@ void main() {
     ]);
     expect(events, ['entered', 'exited']);
     expect(dropped, hasLength(1));
-    expect(dropped.first.files.single.path, '/music/My Song.mp3');
+    // desktop_drop turns the uri into a path of the host.
+    expect(
+      dropped.first.files.single.path,
+      Uri.parse('file:///music/My%20Song.mp3').toFilePath(),
+    );
+    expect(dropped.first.files.single.name, 'My Song.mp3');
     expect(dropped.first.text, isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
