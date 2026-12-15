@@ -555,6 +555,125 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.deleted, ['e2']);
   });
+  testWidgets('many answers: read page by page as it scrolls, to the last', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var api = FormBuilderTestApiClient()..manyEntries = 450;
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: FormResultsView(
+            apiClient: api,
+            formId: 'f1',
+            form: formBuilderTestRidesForm(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('450 answers'), findsOneWidget);
+    expect(find.byKey(const ValueKey('form_entry_e450')), findsOneWidget);
+    // Only the first page asked so far.
+    expect(api.entryListBefores, [null]);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('form_entry_e1')),
+      2000,
+      scrollable: find.byType(Scrollable).first,
+      maxScrolls: 100,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('form_entry_e1')), findsOneWidget);
+    // Each next page after the last answer of the previous one.
+    expect(api.entryListBefores, hasLength(5));
+    // e351, the last of the first 100.
+    expect(api.entryListBefores[1], '2026-12-06T15:51:00.000Z');
+  });
+  testWidgets('the reports: to handle first, marked, handled too, opened', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var api = FormBuilderTestReportApiClient(5);
+    var opened = <String>[];
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: FormReportsView(
+            apiClient: api,
+            onOpenForm: (report) => opened.add(report.formId.v!),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The handled ones (r4, r2) hidden.
+    expect(find.byKey(const ValueKey('form_report_r5')), findsOneWidget);
+    expect(find.byKey(const ValueKey('form_report_r3')), findsOneWidget);
+    expect(find.byKey(const ValueKey('form_report_r4')), findsNothing);
+    expect(find.text('Asks for a card number'), findsOneWidget);
+    expect(find.text('Scam or phishing (password, payment…)'), findsOneWidget);
+    expect(find.text('To handle'), findsNWidgets(3));
+
+    var r5 = find.byKey(const ValueKey('form_report_r5'));
+    await tester.tap(
+      find.descendant(of: r5, matching: find.text('Open the form')),
+    );
+    expect(opened, ['f5']);
+    await tester.tap(
+      find.descendant(of: r5, matching: find.text('Mark handled')),
+    );
+    await tester.pumpAndSettle();
+    expect(api.marks, ['r5 true']);
+    // Kept in place until the next refresh, handled.
+    expect(
+      find.descendant(of: r5, matching: find.text('Handled')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.descendant(of: r5, matching: find.text('To handle again')),
+    );
+    await tester.pumpAndSettle();
+    expect(api.marks, ['r5 true', 'r5 false']);
+
+    await tester.tap(find.byKey(const ValueKey('form_reports_handled')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('form_report_r4')), findsOneWidget);
+    expect(find.text('Handled'), findsNWidgets(2));
+  });
+  testWidgets('many reports: read page by page, to the last', (tester) async {
+    tester.view.physicalSize = const Size(1000, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var api = FormBuilderTestReportApiClient(601);
+    await tester.pumpWidget(
+      _app(Scaffold(body: FormReportsView(apiClient: api))),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('form_report_r1')),
+      2000,
+      scrollable: find.byType(Scrollable).first,
+      maxScrolls: 100,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('form_report_r1')), findsOneWidget);
+    expect(find.text('No report to handle.'), findsNothing);
+  });
+  testWidgets('no report to handle', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: FormReportsView(apiClient: FormBuilderTestReportApiClient(0)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No report to handle.'), findsOneWidget);
+  });
   testWidgets('the answers as csv: the tests left out', (tester) async {
     tester.view.physicalSize = const Size(1000, 2000);
     tester.view.devicePixelRatio = 1;

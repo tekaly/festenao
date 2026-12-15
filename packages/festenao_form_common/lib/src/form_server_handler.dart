@@ -18,6 +18,10 @@ typedef FormRequireProjectWriter =
       required String userId,
     });
 
+/// Whether [userId] is an admin of [app] (its reports: list, mark handled).
+typedef FormIsAppAdmin =
+    Future<bool> Function({required String app, required String userId});
+
 /// Limits what one key (a respondent id) sends in a window of time, in the
 /// memory of one server instance: it slows a script down, it is not a
 /// protection (an instance restarts, a script changes its id).
@@ -85,6 +89,11 @@ class FormServerHandlerOptions {
   /// [formReportRateMax] in [formReportRateWindow] when null.
   final FormRateLimiter? reportRateLimiter;
 
+  /// The admins of the apps, who read the reports
+  /// ([apiCommandFormReportList], [apiCommandFormReportSet]); nobody when
+  /// null (both refused).
+  final FormIsAppAdmin? isAppAdmin;
+
   /// Creates the options.
   FormServerHandlerOptions({
     required this.apps,
@@ -95,6 +104,7 @@ class FormServerHandlerOptions {
     this.sheetService,
     this.sheetAutoTimeout,
     this.reportRateLimiter,
+    this.isAppAdmin,
   }) : assert(apps.isNotEmpty);
 }
 
@@ -120,7 +130,8 @@ class FormServerHandler
   }
 
   /// The handler of [serverApp] for the projects of its own app, the writer
-  /// check being the one of its project handler; with [sheetService], the
+  /// check being the one of its project handler, its app admins those of
+  /// its user plan handler (none without one); with [sheetService], the
   /// sheet export.
   factory FormServerHandler.forProjectsServerApp(
     FestenaoProjectsServerApp serverApp, {
@@ -141,6 +152,8 @@ class FormServerHandler
       now: now,
       rateLimiter: rateLimiter,
       sheetService: sheetService,
+      isAppAdmin: ({required app, required userId}) async =>
+          await serverApp.userPlanHandler?.isAppAdmin(app, userId) ?? false,
     ),
   );
 
@@ -198,6 +211,22 @@ class FormServerHandler
       newResult: ApiFormReportResult.new,
     ),
     ApiCommandDef(
+      name: apiCommandFormReportList,
+      description:
+          'The reports of the forms of the app, the last first (limit, '
+          'before), for an admin of the app.',
+      newQuery: ApiFormReportListQuery.new,
+      newResult: ApiFormReportListResult.new,
+    ),
+    ApiCommandDef(
+      name: apiCommandFormReportSet,
+      description:
+          'Marks a report handled, or to handle again, for an admin of the '
+          'app.',
+      newQuery: ApiFormReportSetQuery.new,
+      newResult: ApiFormReportSetResult.new,
+    ),
+    ApiCommandDef(
       name: apiCommandFormEntryList,
       description:
           'The entries (the last first) and the summary of a form, for the '
@@ -251,6 +280,10 @@ class FormServerHandler
         return await onDeleteEntryCommand(apiRequest);
       case apiCommandFormReport:
         return await onReportCommand(apiRequest);
+      case apiCommandFormReportList:
+        return await onReportListCommand(apiRequest);
+      case apiCommandFormReportSet:
+        return await onReportSetCommand(apiRequest);
       case apiCommandFormEntryList:
         return await onEntryListCommand(apiRequest);
       case apiCommandFormSheetGet:
@@ -457,6 +490,62 @@ class FormServerHandler
         ..created.v = Timestamp.fromDateTime(_now),
     );
     return ApiFormReportResult()..reportId.v = report.id;
+  }
+
+  /// The app of a request of an admin of the app, refused
+  /// (`permission-denied`) to anyone else.
+  Future<({String app, String userId})> _requireAppAdmin(
+    ApiRequest apiRequest,
+  ) async {
+    var app = _appOf(apiRequest);
+    var userId = _requireUserId(apiRequest);
+    var isAppAdmin = options.isAppAdmin;
+    if (isAppAdmin == null || !await isAppAdmin(app: app, userId: userId)) {
+      _error(HttpsErrorCode.permissionDenied, 'Not an admin of the app');
+    }
+    return (app: app, userId: userId);
+  }
+
+  /// Handles [apiCommandFormReportList].
+  Future<ApiFormReportListResult> onReportListCommand(
+    ApiRequest apiRequest,
+  ) async {
+    var (:app, userId: _) = await _requireAppAdmin(apiRequest);
+    var query = apiRequest.query<ApiFormReportListQuery>();
+    var limit = query.limit.v ?? formReportListLimitDefault;
+    if (limit < 1 || limit > formReportListLimitMax) {
+      _error(HttpsErrorCode.invalidArgument, 'Invalid limit');
+    }
+    Timestamp? before;
+    if (query.before.v case var text?) {
+      before = Timestamp.tryParse(text);
+      if (before == null) {
+        _error(HttpsErrorCode.invalidArgument, 'Invalid before');
+      }
+    }
+    var reports = await database(app).getReports(limit: limit, before: before);
+    return ApiFormReportListResult()
+      ..reports.v = reports.map(formReportToApi).toList();
+  }
+
+  /// Handles [apiCommandFormReportSet].
+  Future<ApiFormReportSetResult> onReportSetCommand(
+    ApiRequest apiRequest,
+  ) async {
+    var (:app, :userId) = await _requireAppAdmin(apiRequest);
+    var query = apiRequest.query<ApiFormReportSetQuery>();
+    var reportId = _requireId(query.reportId);
+    var handled = query.handled.v;
+    if (handled == null) {
+      _error(HttpsErrorCode.invalidArgument, 'Missing handled');
+    }
+    var report = await database(
+      app,
+    ).setReportHandled(reportId, handled: handled, userId: userId, now: _now);
+    if (report == null) {
+      _error(HttpsErrorCode.notFound, 'Report not found');
+    }
+    return ApiFormReportSetResult()..report.v = formReportToApi(report);
   }
 
   /// Handles [apiCommandFormDeleteEntry].

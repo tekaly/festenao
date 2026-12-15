@@ -54,6 +54,11 @@ dependencies:
     git:
       url: https://github.com/tekartikprj/tekaly
       path: flutter_packages/file_download
+  # The answers and the reports, long lists loaded page by page.
+  tekartik_app_list_view_flutter:
+    git:
+      url: https://github.com/tekartik/app_flutter_utils.dart
+      path: app_list_view
   # Opens the Google sheet of a form.
   tekartik_app_url_launcher_flutter:
     git:

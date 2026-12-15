@@ -195,3 +195,42 @@ class FormApiClient {
           ..setQuery(ApiFormSheetSyncQuery()..setFormRef(formRef(formId))),
       );
 }
+
+/// The reports of the forms of an app ([apiCommandFormReportList],
+/// [apiCommandFormReportSet]), for its admins: the app is the one of
+/// [apiService].
+class FormReportApiClient {
+  /// The api service used.
+  final TkCmsApiServiceBaseV2 apiService;
+
+  /// The report api through [apiService].
+  FormReportApiClient({required this.apiService}) {
+    initFormApiBuilders();
+  }
+
+  /// [limit] reports ([formReportListLimitDefault] when null), the last
+  /// first, those stored [before] a time (the `created` of the last report
+  /// of the previous page).
+  Future<List<CvFormReport>> getReports({int? limit, String? before}) async =>
+      (await apiService.getApiResult<ApiFormReportListResult>(
+        ApiRequest(command: apiCommandFormReportList)..setQuery(
+          ApiFormReportListQuery()
+            ..limit.setValue(limit)
+            ..before.setValue(before),
+        ),
+      )).reports.v ??
+      const <CvFormReport>[];
+
+  /// Marks the report [reportId] [handled] (or to handle again); the report
+  /// as stored now.
+  Future<CvFormReport> setReportHandled(
+    String reportId, {
+    required bool handled,
+  }) async => (await apiService.getApiResult<ApiFormReportSetResult>(
+    ApiRequest(command: apiCommandFormReportSet)..setQuery(
+      ApiFormReportSetQuery()
+        ..reportId.v = reportId
+        ..handled.v = handled,
+    ),
+  )).report.v!;
+}

@@ -54,6 +54,14 @@ class FormBuilderTestApiClient implements FormApiClient {
   /// The sheet commands received: `set <id> <tab> <auto>`, `sync`.
   final sheetCalls = <String>[];
 
+  /// When set, this many answers instead (`e<n>` down to `e1`, a car each,
+  /// one a minute), listed by `limit` and `before` as the server lists
+  /// them.
+  int? manyEntries;
+
+  /// The `before` of each `getEntries` call (null for the first page).
+  final entryListBefores = <String?>[];
+
   ApiFormSheetResult _sheetResult() => ApiFormSheetResult()
     ..available.v = sheetAvailable
     ..shareWith.v = 'forms@server.test'
@@ -115,6 +123,27 @@ class FormBuilderTestApiClient implements FormApiClient {
       ..test.setValue(test)
       ..created.v = created
       ..answers.v = answers;
+    entryListBefores.add(before);
+    if (manyEntries case var count?) {
+      var start = DateTime.utc(2026, 12, 6, 10);
+      var all = [
+        for (var i = count; i >= 1; i--)
+          entry('e$i', [
+            CvFormAnswer()
+              ..id.v = 'transport'
+              ..choiceId.v = 'car',
+          ], created: start.add(Duration(minutes: i)).toIso8601String()),
+      ];
+      var from = before == null
+          ? 0
+          : all.indexWhere((entry) => entry.created.v!.compareTo(before) < 0);
+      return ApiFormEntryListResult()
+        ..entries.v = all
+            .skip(from < 0 ? all.length : from)
+            .take(limit ?? formEntryListLimitDefault)
+            .toList()
+        ..summary.v = (CvFormSummary()..entryCount.v = count);
+    }
     if (before != null) {
       return ApiFormEntryListResult()..entries.v = [];
     }
@@ -165,6 +194,69 @@ class FormBuilderTestApiClient implements FormApiClient {
   }) async {
     deleted.add(entryId);
     return ApiFormDeleteEntryResult()..entryId.v = entryId;
+  }
+
+  @override
+  Object? noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError(invocation.memberName.toString());
+}
+
+/// The reports of an app as the server lists them, the last first:
+/// `r<n>` down to `r1`, one a minute, the even ones handled; [marks] what
+/// was marked (`<id> <handled>`).
+class FormBuilderTestReportApiClient implements FormReportApiClient {
+  /// The reports, the last first.
+  final List<CvFormReport> reports;
+
+  /// The marks received: `<id> <handled>`.
+  final marks = <String>[];
+
+  /// [count] reports.
+  FormBuilderTestReportApiClient(int count)
+    : reports = [
+        for (var i = count; i >= 1; i--)
+          CvFormReport()
+            ..id.v = 'r$i'
+            ..projectId.v = 'p1'
+            ..dataId.v = formDataIdDefault
+            ..formId.v = 'f$i'
+            ..formName.v = 'Form $i'
+            ..reason.v = i % 3 == 0
+                ? formReportReasonScam
+                : formReportReasonSpam
+            ..message.setValue(i == count ? 'Asks for a card number' : null)
+            ..created.v = DateTime.utc(
+              2026,
+              12,
+              15,
+              10,
+            ).add(Duration(minutes: i)).toIso8601String()
+            ..handled.setValue(i.isEven ? true : null),
+      ];
+
+  @override
+  Future<List<CvFormReport>> getReports({int? limit, String? before}) async {
+    var from = before == null
+        ? 0
+        : reports.indexWhere(
+            (report) => report.created.v!.compareTo(before) < 0,
+          );
+    return reports
+        .skip(from < 0 ? reports.length : from)
+        .take(limit ?? formReportListLimitDefault)
+        .toList();
+  }
+
+  @override
+  Future<CvFormReport> setReportHandled(
+    String reportId, {
+    required bool handled,
+  }) async {
+    marks.add('$reportId $handled');
+    var report = reports.firstWhere((report) => report.id.v == reportId);
+    return CvFormReport()
+      ..fromMap(report.toMap())
+      ..handled.setValue(handled ? true : null);
   }
 
   @override

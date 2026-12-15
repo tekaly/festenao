@@ -5,17 +5,21 @@ import 'package:festenao_form/festenao_form.dart';
 import 'package:festenao_form_common/festenao_form_common.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tekaly_file_download/download_file.dart';
+import 'package:tekartik_app_list_view_flutter/list_view_flutter.dart';
 import 'package:tekartik_app_url_launcher_flutter/web_launch_uri.dart';
 
 import 'form_builder_strings.dart';
 import 'form_builder_views.dart';
+import 'form_cursor_pager.dart';
 import 'form_results_export.dart';
 import 'form_sheet_view.dart';
 
 /// The answers of a form, as its writers read them through the api
 /// (`form/entry_list`): the summary (one card per question: the choices
 /// counted, the numbers averaged, yes and no) and each answer, the last
-/// first, which a writer can delete. Test answers are hidden unless asked.
+/// first, which a writer can delete: a lazy list, read page by page as it
+/// scrolls, so that a form of many answers shows them all. Test answers
+/// are hidden unless asked.
 /// The answers are exported as csv, and kept in a Google sheet when the
 /// server has the sheet export ([FormSheetView]).
 class FormResultsView extends StatefulWidget {
@@ -52,7 +56,15 @@ class FormResultsView extends StatefulWidget {
 
 class _FormResultsViewState extends State<FormResultsView>
     with AutomaticKeepAliveClientMixin {
-  ApiFormEntryListResult? _result;
+  /// The answers asked of the api at once.
+  static const _apiPageSize = 100;
+
+  /// The answers a page of the list holds.
+  static const _listPageSize = 25;
+
+  CvFormSummary? _summary;
+  FormCursorPager<CvFormEntry>? _pager;
+  LazyListController<CvFormEntry>? _controller;
   Object? _error;
   var _loading = false;
   var _showTests = false;
@@ -66,15 +78,57 @@ class _FormResultsViewState extends State<FormResultsView>
     unawaited(_load());
   }
 
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  /// A page of the answers after [cursor]; the first one brings the
+  /// summary.
+  Future<FormCursorPage<CvFormEntry>> _getPage(
+    String? cursor,
+    int limit,
+  ) async {
+    var result = await widget.apiClient.getEntries(
+      widget.formId,
+      limit: limit,
+      before: cursor,
+    );
+    if (cursor == null) {
+      _summary = result.summary.v;
+    }
+    var entries = result.entries.v ?? const <CvFormEntry>[];
+    return (
+      items: entries,
+      next: entries.isEmpty ? null : entries.last.created.v,
+    );
+  }
+
+  /// Reads the first answers again (and the summary), then lists them from
+  /// a new pager.
   Future<void> _load() async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      var result = await widget.apiClient.getEntries(widget.formId);
+      var pager = FormCursorPager<CvFormEntry>(
+        getPage: _getPage,
+        apiPageSize: _apiPageSize,
+        keep: _showTests ? null : (entry) => !entry.isTest,
+      );
+      await pager.getItems(0, _listPageSize);
       if (mounted) {
-        setState(() => _result = result);
+        var previous = _controller;
+        setState(() {
+          _pager = pager;
+          _controller = LazyListController<CvFormEntry>.future(
+            getItems: pager.getItems,
+            pageSize: _listPageSize,
+          );
+        });
+        previous?.dispose();
       }
     } catch (e) {
       if (mounted) {
@@ -139,8 +193,9 @@ class _FormResultsViewState extends State<FormResultsView>
   Widget build(BuildContext context) {
     super.build(context);
     var strings = FormBuilderStrings.of(context);
-    var result = _result;
-    if (result == null) {
+    var pager = _pager;
+    var controller = _controller;
+    if (pager == null || controller == null) {
       return Center(
         child: _error != null
             ? Column(
@@ -155,85 +210,100 @@ class _FormResultsViewState extends State<FormResultsView>
       );
     }
     var theme = Theme.of(context);
-    var summary = result.summary.v;
-    var entries = [
-      for (var entry in result.entries.v ?? const <CvFormEntry>[])
-        if (_showTests || !entry.isTest) entry,
-    ];
+    var summary = _summary;
+    var noEntry = pager.isDone && pager.items.isEmpty;
     var questions = widget.form.questionList;
     return RefreshIndicator(
       onRefresh: _load,
       child: FormBuilderContent(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    strings.entryCount(summary?.entryCount.v ?? 0),
-                    style: theme.textTheme.titleMedium,
+        child: CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              sliver: SliverList.list(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          strings.entryCount(summary?.entryCount.v ?? 0),
+                          style: theme.textTheme.titleMedium,
+                        ),
+                      ),
+                      IconButton(
+                        key: const ValueKey('form_results_csv'),
+                        tooltip: strings.exportCsv,
+                        icon: const Icon(Icons.download_rounded),
+                        onPressed: _exporting ? null : _exportCsv,
+                      ),
+                      IconButton(
+                        tooltip: strings.refresh,
+                        icon: const Icon(Icons.refresh),
+                        onPressed: _loading ? null : _load,
+                      ),
+                    ],
                   ),
-                ),
-                IconButton(
-                  key: const ValueKey('form_results_csv'),
-                  tooltip: strings.exportCsv,
-                  icon: const Icon(Icons.download_rounded),
-                  onPressed: _exporting ? null : _exportCsv,
-                ),
-                IconButton(
-                  tooltip: strings.refresh,
-                  icon: const Icon(Icons.refresh),
-                  onPressed: _loading ? null : _load,
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            FormSheetView(
-              apiClient: widget.apiClient,
-              formId: widget.formId,
-              form: widget.form,
-              onOpen: widget.openUri ?? webLaunchUri,
-            ),
-            if (summary != null && (summary.entryCount.v ?? 0) > 0) ...[
-              const SizedBox(height: 8),
-              Text(strings.summary, style: theme.textTheme.titleSmall),
-              const SizedBox(height: 8),
-              for (var question in questions)
-                if (question.hasAnswer &&
-                    summary.questions.v?[question.id.v] != null)
-                  _QuestionSummaryCard(
-                    question: question,
-                    summary: summary.questions.v![question.id.v]!,
-                    entryCount: summary.entryCount.v ?? 0,
+                  const SizedBox(height: 8),
+                  FormSheetView(
+                    apiClient: widget.apiClient,
+                    formId: widget.formId,
+                    form: widget.form,
+                    onOpen: widget.openUri ?? webLaunchUri,
                   ),
-            ],
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    strings.entries,
-                    style: theme.textTheme.titleSmall,
+                  if (summary != null && (summary.entryCount.v ?? 0) > 0) ...[
+                    const SizedBox(height: 8),
+                    Text(strings.summary, style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 8),
+                    for (var question in questions)
+                      if (question.hasAnswer &&
+                          summary.questions.v?[question.id.v] != null)
+                        _QuestionSummaryCard(
+                          question: question,
+                          summary: summary.questions.v![question.id.v]!,
+                          entryCount: summary.entryCount.v ?? 0,
+                        ),
+                  ],
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          strings.entries,
+                          style: theme.textTheme.titleSmall,
+                        ),
+                      ),
+                      Text(strings.showTests, style: theme.textTheme.bodySmall),
+                      Switch(
+                        value: _showTests,
+                        onChanged: _loading
+                            ? null
+                            : (value) {
+                                setState(() => _showTests = value);
+                                unawaited(_load());
+                              },
+                      ),
+                    ],
                   ),
-                ),
-                Text(strings.showTests, style: theme.textTheme.bodySmall),
-                Switch(
-                  value: _showTests,
-                  onChanged: (value) => setState(() => _showTests = value),
-                ),
-              ],
-            ),
-            if (entries.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Text(strings.noEntry),
+                  if (noEntry)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Text(strings.noEntry),
+                    ),
+                ],
               ),
-            for (var entry in entries)
-              _EntryCard(
-                entry: entry,
-                form: widget.form,
-                onDelete: () => _delete(entry),
+            ),
+            if (!noEntry)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                sliver: SliverLazyList<CvFormEntry>(
+                  controller: controller,
+                  itemBuilder: (context, entry, index) => _EntryCard(
+                    key: ValueKey('form_entry_${entry.id.v}'),
+                    entry: entry,
+                    form: widget.form,
+                    onDelete: () => _delete(entry),
+                  ),
+                ),
               ),
           ],
         ),
@@ -341,6 +411,7 @@ class _EntryCard extends StatelessWidget {
   final VoidCallback onDelete;
 
   const _EntryCard({
+    super.key,
     required this.entry,
     required this.form,
     required this.onDelete,

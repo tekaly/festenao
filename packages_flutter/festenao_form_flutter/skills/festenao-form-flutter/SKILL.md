@@ -7,8 +7,9 @@ description: >-
   open and close), FormEditScreen / showFormEditor and
   FormQuestionEditScreen (the editor: types, choices, bounds, "show if"
   conditions, ids), FormResultsView (summary and entries through
-  FormApiClient, the csv export formResultsCsv, the Google sheet card
-  FormSheetView), FormPlayerWidget and FormQuestionsWidget (the funi player
+  FormApiClient, a lazy list read page by page, the csv export
+  formResultsCsv, the Google sheet card FormSheetView), FormReportsView (the
+  reports of the forms of an app, for its admins), FormPlayerWidget and FormQuestionsWidget (the funi player
   hosted in Flutter), showFormPreview, FormBuilderStrings (en/fr), the id
   helpers (formBuilderNewId...), and the dashboard module
   DashboardFormRouteModule. Not the model nor the server: see
@@ -72,6 +73,20 @@ synced project database) and, for the answers, a `FormApiClient`.
 * Answers: `FormResultsView(apiClient:, formId:, form:)` is the third tab
   of `FormScreen` when it has an api client; a writer of the project reads
   them, test answers hidden behind a switch, an answer can be deleted.
+  The answers are a lazy list (`tekartik_app_list_view_flutter`
+  `SliverLazyList` under the summary), read from `form/entry_list` 100 at a
+  time as it scrolls, so a form of thousands of answers shows them all:
+  `FormCursorPager` (internal) serves the offset and limit of the list from
+  the `before` cursor of the api. The lazy list rebuilds its items only
+  when its controller changes: a change outside it reloads the list, or
+  the item listens to it itself (`FormReportsView` marks a report through
+  a `ValueNotifier`).
+* Reports: `FormReportsView(apiClient: FormReportApiClient(...),
+  onOpenForm:)`, for an admin of the app: the reports of the forms, the
+  last first, those to handle only unless "Handled too"; each shows the
+  form (its link when `onOpenForm` is given), the reason, the message, the
+  time, and is marked handled or to handle again in place. Lazy as the
+  answers.
   Its download button exports every non-test answer as csv
   (`getAllEntries`, `formResultsCsv`, UTF-8 with a BOM, a text starting
   with `=`, `+`, `-`, `@` prefixed by `'`): a download on the web, a

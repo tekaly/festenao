@@ -144,6 +144,45 @@ class FormFirestoreDatabase {
   Future<FsFormReport> addReport(FsFormReport report) =>
       reportCollection.add(firestore, report);
 
+  /// The reports of the app, the last stored first: [limit] of them, those
+  /// stored [before] a time (the `created` of the last of a page).
+  Future<List<FsFormReport>> getReports({int? limit, Timestamp? before}) async {
+    var query = reportCollection.query().orderBy(
+      FsFormReport().created.name,
+      descending: true,
+    );
+    if (before != null) {
+      query = query.startAfter(values: [before]);
+    }
+    if (limit != null) {
+      query = query.limit(limit);
+    }
+    return await query.get(firestore);
+  }
+
+  /// Marks the report [reportId] [handled] (or not) by [userId] at [now];
+  /// the report as stored, null when there is none.
+  Future<FsFormReport?> setReportHandled(
+    String reportId, {
+    required bool handled,
+    required String userId,
+    required DateTime now,
+  }) async {
+    var ref = reportCollection.doc(reportId);
+    return await firestore.cvRunTransaction((transaction) async {
+      var report = await transaction.refGet(ref);
+      if (!report.exists) {
+        return null;
+      }
+      report
+        ..handled.v = handled ? true : null
+        ..handledAt.v = Timestamp.fromDateTime(now)
+        ..handledBy.v = userId;
+      transaction.refSet(ref, report);
+      return report;
+    });
+  }
+
   /// The sheet of a form, null when it has none.
   Future<FsFormSheet?> getSheet(FormRef ref) async {
     var sheet = await sheetRef(ref).get(firestore);

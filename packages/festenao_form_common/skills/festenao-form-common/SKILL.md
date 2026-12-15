@@ -13,7 +13,9 @@ description: >-
   (form/sheet_get, form/sheet_set, form/sheet_sync, FormSheetService,
   FormSheetServiceGoogle on the runtime service account,
   FormSheetServiceMemory), the reports of a form (form/report,
-  FsFormReport in app/<app>/form_report), and the test runner
+  FsFormReport in app/<app>/form_report; form/report_list and
+  form/report_set for the admins of the app, FormReportApiClient,
+  FormServerHandlerOptions.isAppAdmin), and the test runner
   testFormServerGroup.
 ---
 
@@ -101,8 +103,17 @@ and the controller of a player are in `festenao_form` (skill
     the reason, the time) in `app/<app>/form_report`, server only, for
     the admins of the app. Open or closed forms; a draft or a missing
     form is `not-found`; `formReportRateMax` reports per respondent id
-    in `formReportRateWindow` (`resource-exhausted`). Nothing reads them
-    yet but the Firestore console.
+    in `formReportRateWindow` (`resource-exhausted`).
+  - `form/report_list` and `form/report_set` (admins of the app only,
+    `FormServerHandlerOptions.isAppAdmin`; nobody when null, `forProjectsServerApp`
+    asks the user plan handler of its server app): the reports of the app,
+    the last first (`limit`, `formReportListLimitDefault` 100,
+    `formReportListLimitMax` 500; `before` as for the entries), as
+    `CvFormReport`; a report marked handled or to handle again (`handled`,
+    `handledAt`, `handledBy` stored). `FormReportApiClient(apiService:)`
+    (`getReports`, `setReportHandled`) is the client, for the app of the
+    api service. Read them through the api, never with Firestore rules:
+    the answers and the reports stay server only.
 * **Summary.** `FsFormSummary`: `entryCount` and, per question id,
   `answeredCount`, `choiceCounts`, `intSum` (`intAverage`), `intMin`,
   `intMax`, `boolTrue`, `boolFalse`, updated in the transaction of each

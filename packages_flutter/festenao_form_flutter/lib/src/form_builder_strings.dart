@@ -660,4 +660,54 @@ class FormBuilderStrings {
 
   /// The answers were written.
   String get sheetWritten => _t('Answers written', 'Réponses écrites');
+
+  /// The title of the reports of the forms.
+  String get reports => _t('Reports', 'Signalements');
+
+  /// No report (to handle).
+  String get noReport =>
+      _t('No report to handle.', 'Aucun signalement à traiter.');
+
+  /// The reports could not be read.
+  String get reportsError => _t(
+    'The reports could not be read.',
+    "Les signalements n'ont pas pu être lus.",
+  );
+
+  /// The switch showing the reports already handled.
+  String get showHandled => _t('Handled too', 'Traités aussi');
+
+  /// A report handled.
+  String get reportHandled => _t('Handled', 'Traité');
+
+  /// A report to handle.
+  String get reportToHandle => _t('To handle', 'À traiter');
+
+  /// The action marking a report handled.
+  String get markHandled => _t('Mark handled', 'Marquer traité');
+
+  /// The action marking a report to handle again.
+  String get markToHandle => _t('To handle again', 'À traiter de nouveau');
+
+  /// A report could not be changed.
+  String get reportSetError => _t(
+    'The report could not be changed.',
+    "Le signalement n'a pas pu être modifié.",
+  );
+
+  /// The text of the reason [reason] of a report (one of
+  /// `formReportReasons`), the reason itself when unknown.
+  String reportReason(String? reason) => switch (reason) {
+    'scam' => _t(
+      'Scam or phishing (password, payment…)',
+      'Arnaque ou hameçonnage (mot de passe, paiement…)',
+    ),
+    'offensive' => _t(
+      'Offensive, hateful or illegal content',
+      'Contenu choquant, haineux ou illégal',
+    ),
+    'spam' => _t('Advertising or spam', 'Publicité ou spam'),
+    'other' => _t('Something else', 'Autre chose'),
+    _ => reason ?? '',
+  };
 }

@@ -109,3 +109,18 @@ const formReportRateMax = 5;
 
 /// The window of [formReportRateMax].
 const formReportRateWindow = Duration(hours: 1);
+
+/// The api command listing the reports of the forms of an app, the last
+/// first, for its admins (`limit`, `before`: the paging of
+/// [apiCommandFormEntryList]).
+const apiCommandFormReportList = 'form/report_list';
+
+/// The api command marking a report handled (or not), for the admins of
+/// the app.
+const apiCommandFormReportSet = 'form/report_set';
+
+/// The reports listed when the query names no limit.
+const formReportListLimitDefault = 100;
+
+/// The most reports listed at once.
+const formReportListLimitMax = 500;

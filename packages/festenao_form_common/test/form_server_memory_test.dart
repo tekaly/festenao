@@ -1,5 +1,6 @@
-import 'package:festenao_common/festenao_api.dart';
+import 'package:festenao_common/festenao_firestore.dart';
 import 'package:festenao_common/festenao_sdb.dart';
+import 'package:festenao_common/festenao_server.dart';
 import 'package:festenao_common/firebase/firestore_database.dart';
 import 'package:festenao_common/test/festenao_test_server_test_runner.dart';
 import 'package:festenao_form_common/festenao_form_common.dart';
@@ -58,6 +59,8 @@ Future<void> main() async {
       apiCommandFormAddEntry,
       apiCommandFormDeleteEntry,
       apiCommandFormReport,
+      apiCommandFormReportList,
+      apiCommandFormReportSet,
       apiCommandFormEntryList,
       apiCommandFormSheetGet,
       apiCommandFormSheetSet,
@@ -150,6 +153,118 @@ Future<void> main() async {
         ),
         'resource-exhausted',
       );
+    } finally {
+      await forms.close();
+    }
+  });
+
+  test('the reports: an admin of the app only, the last first, paged, '
+      'handled', () async {
+    var serverApp = testContext.serverApp!;
+    var app = serverApp.app;
+    // The app admins are those of the user plan handler.
+    serverApp.userPlanHandler ??= FestenaoUserPlanHandler(
+      apps: [app],
+      firestore: testContext.ffContext.firestore,
+      database: testContext.fsDatabase,
+    );
+    var projectId = (await testContext.projectApiClient.createEntity(
+      entity: FsProject()..name.v = 'Reported',
+    )).id;
+    var forms = await FormTestCatalog.open(
+      firestore: testContext.ffContext.firestore,
+      app: app,
+      projectId: projectId,
+    );
+    try {
+      var formId = (await forms.catalog.addForm(newFormTestForm())).id;
+      await forms.synchronize();
+      var client = FormApiClient(
+        apiService: testContext.apiService,
+        projectId: projectId,
+      );
+      var reportIds = <String>[];
+      for (var reason in [formReportReasonSpam, formReportReasonScam]) {
+        reportIds.add(
+          (await client.report(
+            formId: formId,
+            uid: 'r_${reason}_${DateTime.timestamp().microsecondsSinceEpoch}',
+            reason: reason,
+          )).reportId.v!,
+        );
+      }
+      var reports = FormReportApiClient(apiService: testContext.apiService);
+      await expectFormApiErrorCode(
+        () => reports.getReports(),
+        'permission-denied',
+      );
+      await expectFormApiErrorCode(
+        () => reports.setReportHandled(reportIds.first, handled: true),
+        'permission-denied',
+      );
+
+      var userId = testContext.clientContext.firebaseAuth!.currentUser!.uid;
+      Future<void> setAppAdmin(bool admin) => testContext.fsDatabase
+          .copyWithAppId(app)
+          .appDb
+          .setEntityUserAccess(
+            entityId: app,
+            userId: userId,
+            userAccess: TkCmsFsUserAccess()
+              ..admin.v = admin
+              ..fixAccess(),
+          );
+      await setAppAdmin(true);
+      try {
+        List<CvFormReport> ours(List<CvFormReport> list) =>
+            list.where((report) => report.projectId.v == projectId).toList();
+        // The last first.
+        var all = ours(await reports.getReports());
+        expect(all.map((report) => report.id.v), reportIds.reversed);
+        expect(all.first.formName.v, 'Trajets');
+        expect(all.first.formId.v, formId);
+        expect(all.first.reason.v, formReportReasonScam);
+        expect(all.first.handled.v, isNull);
+        // A page, then the next one.
+        var first = await reports.getReports(limit: 1);
+        expect(first, hasLength(1));
+        var next = await reports.getReports(
+          limit: 1,
+          before: first.single.created.v,
+        );
+        expect(next.single.id.v, isNot(first.single.id.v));
+        await expectFormApiErrorCode(
+          () => reports.getReports(limit: formReportListLimitMax + 1),
+          'invalid-argument',
+        );
+
+        // Handled, then to handle again.
+        var handled = await reports.setReportHandled(
+          reportIds.first,
+          handled: true,
+        );
+        expect(handled.handled.v, isTrue);
+        expect(handled.handledAt.v, isNotNull);
+        var stored = await handler
+            .database(app)
+            .reportCollection
+            .doc(reportIds.first)
+            .get(testContext.ffContext.firestore);
+        expect(stored.handledBy.v, userId);
+        expect(
+          (await reports.setReportHandled(
+            reportIds.first,
+            handled: false,
+          )).handled.v,
+          isNull,
+        );
+        await expectFormApiErrorCode(
+          () => reports.setReportHandled('missing', handled: true),
+          'not-found',
+        );
+      } finally {
+        await setAppAdmin(false);
+      }
     } finally {
       await forms.close();
     }

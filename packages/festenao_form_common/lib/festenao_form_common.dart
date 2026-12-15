@@ -18,7 +18,7 @@
 /// `package:festenao_form/festenao_form.dart`.
 library;
 
-export 'src/form_api_client.dart' show FormApiClient;
+export 'src/form_api_client.dart' show FormApiClient, FormReportApiClient;
 export 'src/form_api_models.dart'
     show
         ApiFormAddEntryQuery,
@@ -32,8 +32,12 @@ export 'src/form_api_models.dart'
         ApiFormGetResult,
         ApiFormRefMixin,
         ApiFormRefMixinExt,
+        ApiFormReportListQuery,
+        ApiFormReportListResult,
         ApiFormReportQuery,
         ApiFormReportResult,
+        ApiFormReportSetQuery,
+        ApiFormReportSetResult,
         ApiFormSheetGetQuery,
         ApiFormSheetResult,
         ApiFormSheetSetQuery,
@@ -49,6 +53,8 @@ export 'src/form_constants.dart'
         apiCommandFormEntryList,
         apiCommandFormGet,
         apiCommandFormReport,
+        apiCommandFormReportList,
+        apiCommandFormReportSet,
         apiCommandFormSheetGet,
         apiCommandFormSheetSet,
         apiCommandFormSheetSync,
@@ -65,6 +71,8 @@ export 'src/form_constants.dart'
         formEntryRateWindow,
         formEntryWithdrawDelay,
         formReportCollectionId,
+        formReportListLimitDefault,
+        formReportListLimitMax,
         formReportMessageMaxLength,
         formReportRateMax,
         formReportRateWindow,
@@ -86,6 +94,7 @@ export 'src/form_fs_models.dart'
         CvFormEntry,
         CvFormQuestionSummary,
         CvFormQuestionSummaryExt,
+        CvFormReport,
         CvFormSummary,
         FormEntryMixin,
         FormEntryMixinExt,
@@ -95,6 +104,7 @@ export 'src/form_fs_models.dart'
         FsFormReport,
         FsFormSummary,
         formEntryToApi,
+        formReportToApi,
         formSummaryApply,
         formSummaryRebuild,
         formSummaryToApi,
@@ -110,6 +120,7 @@ export 'src/form_sdb.dart'
         sdbFormModel;
 export 'src/form_server_handler.dart'
     show
+        FormIsAppAdmin,
         FormRateLimiter,
         FormRequireProjectWriter,
         FormServerHandler,

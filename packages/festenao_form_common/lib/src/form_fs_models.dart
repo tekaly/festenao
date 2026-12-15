@@ -114,6 +114,15 @@ class FsFormReport extends CvFirestoreDocumentBase {
   /// When the server stored it.
   final created = CvField<Timestamp>('created');
 
+  /// Whether an admin of the app handled it (checked the form, acted).
+  final handled = CvField<bool>('handled');
+
+  /// When it was last marked handled or not.
+  final handledAt = CvField<Timestamp>('handledAt');
+
+  /// The admin who marked it.
+  final handledBy = CvField<String>('handledBy');
+
   @override
   CvFields get fields => [
     projectId,
@@ -124,8 +133,77 @@ class FsFormReport extends CvFirestoreDocumentBase {
     message,
     uid,
     created,
+    handled,
+    handledAt,
+    handledBy,
   ];
 }
+
+/// A report of a form, as an admin of the app reads it
+/// ([apiCommandFormReportList]).
+class CvFormReport extends CvModelBase {
+  /// The report id.
+  final id = CvField<String>('id');
+
+  /// The project (workspace) of the form.
+  final projectId = CvField<String>('projectId');
+
+  /// The data id of the forms of the project.
+  final dataId = CvField<String>('dataId');
+
+  /// The form.
+  final formId = CvField<String>('formId');
+
+  /// The name of the form when reported.
+  final formName = CvField<String>('formName');
+
+  /// One of [formReportReasons].
+  final reason = CvField<String>('reason');
+
+  /// What the reporter added, null when nothing.
+  final message = CvField<String>('message');
+
+  /// The respondent id of the device reporting.
+  final uid = CvField<String>('uid');
+
+  /// When the server stored it (ISO 8601): the `before` of the next page.
+  final created = CvField<String>('created');
+
+  /// True once an admin marked it handled, null otherwise.
+  final handled = CvField<bool>('handled');
+
+  /// When it was last marked (ISO 8601).
+  final handledAt = CvField<String>('handledAt');
+
+  @override
+  CvFields get fields => [
+    id,
+    projectId,
+    dataId,
+    formId,
+    formName,
+    reason,
+    message,
+    uid,
+    created,
+    handled,
+    handledAt,
+  ];
+}
+
+/// The api form of a report document.
+CvFormReport formReportToApi(FsFormReport report) => CvFormReport()
+  ..id.v = report.id
+  ..projectId.v = report.projectId.v
+  ..dataId.v = report.dataId.v
+  ..formId.v = report.formId.v
+  ..formName.v = report.formName.v
+  ..reason.v = report.reason.v
+  ..message.v = report.message.v
+  ..uid.v = report.uid.v
+  ..created.setValue(report.created.v?.toIso8601String())
+  ..handled.setValue(report.handled.v == true ? true : null)
+  ..handledAt.setValue(report.handledAt.v?.toIso8601String());
 
 /// An entry in the api: [FsFormEntry] without its respondent id, its time as
 /// ISO 8601.

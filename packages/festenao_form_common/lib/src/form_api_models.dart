@@ -199,6 +199,52 @@ class ApiFormReportResult extends ApiResult {
   CvFields get fields => [reportId];
 }
 
+/// [apiCommandFormReportList] query: the reports of the app of the
+/// request.
+class ApiFormReportListQuery extends ApiQuery {
+  /// The most reports wanted, [formReportListLimitDefault] when null,
+  /// [formReportListLimitMax] at most.
+  final limit = CvField<int>('limit');
+
+  /// Only the reports stored before this time (ISO 8601): the `created` of
+  /// the last report of the previous page.
+  final before = CvField<String>('before');
+
+  @override
+  CvFields get fields => [limit, before];
+}
+
+/// [apiCommandFormReportList] result.
+class ApiFormReportListResult extends ApiResult {
+  /// The reports, the last stored first.
+  final reports = CvModelListField<CvFormReport>('reports');
+
+  @override
+  CvFields get fields => [reports];
+}
+
+/// [apiCommandFormReportSet] query: marks the report [reportId] handled or
+/// not.
+class ApiFormReportSetQuery extends ApiQuery {
+  /// The report.
+  final reportId = CvField<String>('reportId');
+
+  /// Handled (true) or to handle again (false).
+  final handled = CvField<bool>('handled');
+
+  @override
+  CvFields get fields => [reportId, handled];
+}
+
+/// [apiCommandFormReportSet] result.
+class ApiFormReportSetResult extends ApiResult {
+  /// The report as stored now.
+  final report = CvModelField<CvFormReport>('report');
+
+  @override
+  CvFields get fields => [report];
+}
+
 /// [apiCommandFormEntryList] query.
 class ApiFormEntryListQuery extends ApiQuery with ApiFormRefMixin {
   /// The most entries wanted, [formEntryListLimitDefault] when null,
@@ -292,6 +338,11 @@ void initFormApiBuilders() {
     ApiFormDeleteEntryResult.new,
     ApiFormReportQuery.new,
     ApiFormReportResult.new,
+    CvFormReport.new,
+    ApiFormReportListQuery.new,
+    ApiFormReportListResult.new,
+    ApiFormReportSetQuery.new,
+    ApiFormReportSetResult.new,
     ApiFormEntryListQuery.new,
     ApiFormEntryListResult.new,
     ApiFormSheetGetQuery.new,
