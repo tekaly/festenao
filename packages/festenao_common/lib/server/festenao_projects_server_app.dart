@@ -15,8 +15,13 @@ import 'festenao_user_plan_handler.dart';
 /// It has no raw firestore access (get/set/delete any document): the test
 /// app adds it (`FestenaoServerAppTest`), never a deployed function.
 class FestenaoProjectsServerApp extends FestenaoServerApp {
-  /// Creates the app.
-  FestenaoProjectsServerApp({required super.context, super.app}) {
+  /// Creates the app; [version], the version of the deployed functions, is
+  /// reported by the `info` command.
+  FestenaoProjectsServerApp({
+    required super.context,
+    super.app,
+    super.version,
+  }) {
     initFestenaoFsEntityApiBuilders<FsProject>();
   }
 

@@ -26,6 +26,10 @@ class FormsScreen extends StatefulWidget {
   /// The title of the screen, [FormBuilderStrings.forms] when null.
   final String? title;
 
+  /// The actions of the app bar (an app's own: its account, its settings),
+  /// none when null.
+  final List<Widget>? actions;
+
   /// The forms of [catalog].
   const FormsScreen({
     super.key,
@@ -33,6 +37,7 @@ class FormsScreen extends StatefulWidget {
     required this.onOpen,
     this.leading,
     this.title,
+    this.actions,
   });
 
   @override
@@ -74,6 +79,7 @@ class _FormsScreenState extends State<FormsScreen> {
       appBar: AppBar(
         leading: widget.leading,
         title: Text(widget.title ?? strings.forms),
+        actions: widget.actions,
       ),
       floatingActionButton: FloatingActionButton.extended(
         key: const ValueKey('form_create'),
