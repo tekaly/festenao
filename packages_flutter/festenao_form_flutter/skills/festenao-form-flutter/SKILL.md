@@ -7,7 +7,8 @@ description: >-
   open and close), FormEditScreen / showFormEditor and
   FormQuestionEditScreen (the editor: types, choices, bounds, "show if"
   conditions, ids), FormResultsView (summary and entries through
-  FormApiClient), FormPlayerWidget and FormQuestionsWidget (the funi player
+  FormApiClient, the csv export formResultsCsv, the Google sheet card
+  FormSheetView), FormPlayerWidget and FormQuestionsWidget (the funi player
   hosted in Flutter), showFormPreview, FormBuilderStrings (en/fr), the id
   helpers (formBuilderNewId...), and the dashboard module
   DashboardFormRouteModule. Not the model nor the server: see
@@ -65,6 +66,16 @@ synced project database) and, for the answers, a `FormApiClient`.
 * Answers: `FormResultsView(apiClient:, formId:, form:)` is the third tab
   of `FormScreen` when it has an api client; a writer of the project reads
   them, test answers hidden behind a switch, an answer can be deleted.
+  Its download button exports every non-test answer as csv
+  (`getAllEntries`, `formResultsCsv`, UTF-8 with a BOM, a text starting
+  with `=`, `+`, `-`, `@` prefixed by `'`): a download on the web, a
+  save dialog elsewhere (`saveFile:` replaces it in a test). Its
+  `FormSheetView` card links a Google spreadsheet (the steps, the
+  address to share with, the link, the tab, "add each new answer"),
+  writes it again, changes or unlinks it, and shows the last write or
+  its error; hidden when the server has no sheet export
+  (`available` false, or a server older than the sheet commands).
+  `openUri:` replaces the new browser tab of its Open button.
 * Texts: English and French from the locale of the app
   (`FormBuilderStrings.of(context)`); the player uses the language of the
   form.

@@ -10,36 +10,45 @@ import 'package:test/test.dart';
 Future<void> main() async {
   late FestenaoTestServerContext testContext;
   late FormServerHandler handler;
+  var sheets = FormSheetServiceMemory();
   setUpAll(() async {
     testContext = await initFestenaoTestServerContextAllMemory();
     var serverApp = testContext.serverApp!;
-    handler = FormServerHandler.forProjectsServerApp(serverApp);
+    handler = FormServerHandler.forProjectsServerApp(
+      serverApp,
+      sheetService: sheets,
+    );
     serverApp.moduleApiHandlers.add(handler);
   });
   tearDownAll(() async {
     await testContext.close();
   });
 
-  testFormServerGroup(() async {
-    var auth = testContext.clientContext.firebaseAuth!;
-    var credentials = testContext.clientContext.credentials!;
-    return FormTestContext(
-      apiService: testContext.apiService,
-      app: testContext.serverApp!.app,
-      firestore: testContext.ffContext.firestore,
-      createProject: () async =>
-          (await testContext.projectApiClient.createEntity(
-            entity: FsProject()..name.v = 'Forms',
-          )).id,
-      signInStranger: (stranger) async {
-        var who = stranger ? memoryStrangerCredentials : credentials;
-        await auth.signInWithEmailAndPassword(
-          email: who.email,
-          password: who.password,
-        );
-      },
-    );
-  }, stranger: true);
+  testFormServerGroup(
+    () async {
+      var auth = testContext.clientContext.firebaseAuth!;
+      var credentials = testContext.clientContext.credentials!;
+      return FormTestContext(
+        apiService: testContext.apiService,
+        app: testContext.serverApp!.app,
+        firestore: testContext.ffContext.firestore,
+        createProject: () async =>
+            (await testContext.projectApiClient.createEntity(
+              entity: FsProject()..name.v = 'Forms',
+            )).id,
+        signInStranger: (stranger) async {
+          var who = stranger ? memoryStrangerCredentials : credentials;
+          await auth.signInWithEmailAndPassword(
+            email: who.email,
+            password: who.password,
+          );
+        },
+        sheetService: sheets,
+      );
+    },
+    stranger: true,
+    sheet: true,
+  );
 
   test('the commands it declares', () {
     expect(handler.commandDefs.map((def) => def.name), [
@@ -47,6 +56,9 @@ Future<void> main() async {
       apiCommandFormAddEntry,
       apiCommandFormDeleteEntry,
       apiCommandFormEntryList,
+      apiCommandFormSheetGet,
+      apiCommandFormSheetSet,
+      apiCommandFormSheetSync,
     ]);
     expect(
       testContext.serverApp!.commandDefs.map((def) => def.name),

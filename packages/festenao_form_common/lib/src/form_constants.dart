@@ -43,3 +43,29 @@ const formEntryRateMax = 20;
 
 /// The window of [formEntryRateMax].
 const formEntryRateWindow = Duration(minutes: 10);
+
+/// The collection of the exports of a form, under its summary document.
+const formExportCollectionId = 'export';
+
+/// The document of the sheet of a form in [formExportCollectionId].
+const formSheetDocumentId = 'sheet';
+
+/// The collection in `app/<app>` of the form each spreadsheet is linked
+/// to, read and written by the server only.
+const formSpreadsheetLinkCollectionId = 'form_sheet';
+
+/// Api command: the sheet of a form and the address to share a spreadsheet
+/// with, for the writers of its project.
+const apiCommandFormSheetGet = 'form/sheet_get';
+
+/// Api command: links a spreadsheet to a form (or unlinks it) and writes
+/// its answers there, for the writers of its project.
+const apiCommandFormSheetSet = 'form/sheet_set';
+
+/// Api command: writes the answers of a form to its spreadsheet again, for
+/// the writers of its project.
+const apiCommandFormSheetSync = 'form/sheet_sync';
+
+/// How long storing an entry waits for its row to be added to the sheet of
+/// its form; it is stored anyway, the sheet is rewritten later.
+const formSheetAutoTimeout = Duration(seconds: 15);

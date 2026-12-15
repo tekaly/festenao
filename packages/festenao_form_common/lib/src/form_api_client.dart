@@ -97,14 +97,81 @@ class FormApiClient {
     ),
   );
 
-  /// The entries (the last first, [limit] at most) and the summary of the
-  /// form [formId], for a writer of the project (signed in).
-  Future<ApiFormEntryListResult> getEntries(String formId, {int? limit}) =>
-      apiService.getApiResult<ApiFormEntryListResult>(
-        ApiRequest(command: apiCommandFormEntryList)..setQuery(
-          ApiFormEntryListQuery()
-            ..setFormRef(formRef(formId))
-            ..limit.setValue(limit),
-        ),
+  /// The entries (the last first, [limit] at most, only those stored before
+  /// [before] when set: the `created` of the last entry of the previous
+  /// page) and the summary of the form [formId], for a writer of the
+  /// project (signed in).
+  Future<ApiFormEntryListResult> getEntries(
+    String formId, {
+    int? limit,
+    String? before,
+  }) => apiService.getApiResult<ApiFormEntryListResult>(
+    ApiRequest(command: apiCommandFormEntryList)..setQuery(
+      ApiFormEntryListQuery()
+        ..setFormRef(formRef(formId))
+        ..limit.setValue(limit)
+        ..before.setValue(before),
+    ),
+  );
+
+  /// Every entry of the form [formId], the last first, read page by page
+  /// ([formEntryListLimitMax] each), for a writer of the project: what an
+  /// export holds.
+  Future<List<CvFormEntry>> getAllEntries(String formId) async {
+    var entries = <CvFormEntry>[];
+    String? before;
+    while (true) {
+      var page =
+          (await getEntries(
+            formId,
+            limit: formEntryListLimitMax,
+            before: before,
+          )).entries.v ??
+          const <CvFormEntry>[];
+      entries.addAll(page);
+      before = page.isEmpty ? null : page.last.created.v;
+      if (page.length < formEntryListLimitMax || before == null) {
+        return entries;
+      }
+    }
+  }
+
+  /// The sheet of the form [formId] and the address to share a spreadsheet
+  /// with, for a writer of the project.
+  Future<ApiFormSheetResult> getSheet(String formId) =>
+      apiService.getApiResult<ApiFormSheetResult>(
+        ApiRequest(command: apiCommandFormSheetGet)
+          ..setQuery(ApiFormSheetGetQuery()..setFormRef(formRef(formId))),
+      );
+
+  /// Links the spreadsheet [spreadsheetId] (shared with the server as an
+  /// editor) to the form [formId] and writes its answers in [tab]
+  /// (`formSheetTabDefault` when null); with [auto], each new entry is
+  /// added at once. Null [spreadsheetId] unlinks the one it has. For a
+  /// writer of the project.
+  ///
+  /// Fails with `permission-denied` when the spreadsheet is not shared with
+  /// the server, `failed-precondition` when it is linked to another form.
+  Future<ApiFormSheetResult> setSheet(
+    String formId, {
+    required String? spreadsheetId,
+    String? tab,
+    bool auto = false,
+  }) => apiService.getApiResult<ApiFormSheetResult>(
+    ApiRequest(command: apiCommandFormSheetSet)..setQuery(
+      ApiFormSheetSetQuery()
+        ..setFormRef(formRef(formId))
+        ..spreadsheetId.setValue(spreadsheetId)
+        ..tab.setValue(tab)
+        ..auto.setValue(auto ? true : null),
+    ),
+  );
+
+  /// Writes all the answers of the form [formId] to its sheet again, for a
+  /// writer of the project.
+  Future<ApiFormSheetResult> syncSheet(String formId) =>
+      apiService.getApiResult<ApiFormSheetResult>(
+        ApiRequest(command: apiCommandFormSheetSync)
+          ..setQuery(ApiFormSheetSyncQuery()..setFormRef(formRef(formId))),
       );
 }

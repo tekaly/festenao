@@ -1,4 +1,5 @@
 import 'package:festenao_form/festenao_form.dart';
+import 'package:festenao_form_common/festenao_form_api.dart';
 import 'package:festenao_form_flutter/festenao_form_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -119,5 +120,67 @@ void main() {
     ]);
     expect(formBuilderParseWords(' , '), isNull);
     expect(formBuilderIsoDay(DateTime(2026, 7, 4)), '2026-07-04');
+  });
+  test('csv: a cell never read as a formula', () {
+    expect(formCsvCell('=1+1'), "'=1+1");
+    expect(formCsvCell('+33 6'), "'+33 6");
+    expect(formCsvCell('-x'), "'-x");
+    expect(formCsvCell('@a'), "'@a");
+    expect(formCsvCell('Ada'), 'Ada');
+    expect(formCsvCell(''), '');
+    expect(formCsvCell(-3), -3);
+    expect(formCsvCell(null), '');
+  });
+
+  test('csv: the answers, the tests left out, the oldest first', () {
+    var form = CvFormDefinition()
+      ..language.v = 'en'
+      ..questions.v = [
+        CvFormQuestion()
+          ..id.v = 'name'
+          ..type.v = formQuestionTypeText
+          ..text.v = 'Name, first',
+        CvFormQuestion()
+          ..id.v = 'ok'
+          ..type.v = formQuestionTypeBool
+          ..text.v = 'Coming',
+      ];
+    CvFormEntry entry(String created, String name, {bool? test}) =>
+        CvFormEntry()
+          ..created.v = created
+          ..test.setValue(test)
+          ..answers.v = [
+            CvFormAnswer()
+              ..id.v = 'name'
+              ..text.v = name,
+            CvFormAnswer()
+              ..id.v = 'ok'
+              ..boolValue.v = true,
+          ];
+    var csv = formResultsCsv(form, [
+      entry('2026-12-06T10:02:00.000Z', 'Preview', test: true),
+      entry('2026-12-06T10:01:00.000Z', '=Bob'),
+      entry('2026-12-06T10:00:00.000Z', 'Ada'),
+    ]);
+    String time(String iso) =>
+        formExportTimeText(DateTime.parse(iso).toLocal());
+    expect(csv.split('\r\n'), [
+      'Date,"Name, first",Coming',
+      '${time('2026-12-06T10:00:00.000Z')},Ada,Yes',
+      '${time('2026-12-06T10:01:00.000Z')},\'=Bob,Yes',
+    ]);
+    var bytes = formCsvBytes('é');
+    expect(bytes.sublist(0, 3), [0xEF, 0xBB, 0xBF]);
+    expect(bytes.length, 5);
+  });
+
+  test('csv: its file name', () {
+    var now = DateTime(2027, 7, 4);
+    expect(
+      formResultsCsvFilename('Trajets & covoiturage', 'f1', now),
+      'trajets_covoiturage_2027-07-04.csv',
+    );
+    expect(formResultsCsvFilename(null, 'f1', now), 'f1_2027-07-04.csv');
+    expect(formResultsCsvFilename(' ?! ', 'f1', now), 'f1_2027-07-04.csv');
   });
 }

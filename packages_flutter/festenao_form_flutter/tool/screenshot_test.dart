@@ -1,6 +1,7 @@
 /// Renders the screens of the form builder as pngs, through the flutter
 /// test pipeline (no display): the list, a form read (questions, settings,
-/// answers), the editor, the question editor, the preview.
+/// answers, its Google sheet), the editor, the question editor, the
+/// preview.
 ///
 /// ```sh
 /// flutter test tool/screenshot_test.dart \
@@ -120,7 +121,8 @@ void main() {
           ..name.v = 'Sondage 2026'
           ..status.v = formStatusClosed,
       );
-      var api = FormBuilderTestApiClient();
+      // A server with the sheet export.
+      var api = FormBuilderTestApiClient()..sheetAvailable = true;
       // French texts, as the festivals read them.
       Widget app(Widget home) => MaterialApp(
         locale: const Locale('fr'),
@@ -153,6 +155,14 @@ void main() {
       await session.shot('read_settings');
       await session.tapText('Réponses');
       await session.shot('read_answers');
+      await session.tap(find.byKey(const ValueKey('form_sheet_link')));
+      await session.shot('answers_sheet_link');
+      await session.tester.enterText(
+        find.byKey(const ValueKey('form_sheet_url')),
+        'https://docs.google.com/spreadsheets/d/spreadsheet_0123456789/edit',
+      );
+      await session.tap(find.byKey(const ValueKey('form_sheet_save')));
+      await session.shot('answers_sheet_linked');
       await session.tapText('Questions');
 
       await session.tap(find.byKey(const ValueKey('form_edit')));

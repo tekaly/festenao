@@ -8,7 +8,11 @@
 ///   [FsFormSummary]) in a collection no rule opens;
 /// - [FormServerHandler] and [FormApiClient]: the api, [apiCommandFormGet],
 ///   [apiCommandFormAddEntry], [apiCommandFormDeleteEntry] for anyone and
-///   [apiCommandFormEntryList] for the writers of the project.
+///   [apiCommandFormEntryList] for the writers of the project;
+/// - the Google sheet of a form ([FormSheetService], [FsFormSheet]): a
+///   spreadsheet its organizer shared with the server, written by
+///   [apiCommandFormSheetSet] and [apiCommandFormSheetSync], and at each
+///   new entry when asked.
 ///
 /// The definition itself, its validation and the player controller are in
 /// `package:festenao_form/festenao_form.dart`.
@@ -28,6 +32,10 @@ export 'src/form_api_models.dart'
         ApiFormGetResult,
         ApiFormRefMixin,
         ApiFormRefMixinExt,
+        ApiFormSheetGetQuery,
+        ApiFormSheetResult,
+        ApiFormSheetSetQuery,
+        ApiFormSheetSyncQuery,
         CvFormAnswerError,
         CvFormAnswerErrorExt,
         formAnswerErrorToApi,
@@ -38,8 +46,15 @@ export 'src/form_constants.dart'
         apiCommandFormDeleteEntry,
         apiCommandFormEntryList,
         apiCommandFormGet,
+        apiCommandFormSheetGet,
+        apiCommandFormSheetSet,
+        apiCommandFormSheetSync,
         formDataIdDefault,
         formEntryCollectionId,
+        formExportCollectionId,
+        formSheetAutoTimeout,
+        formSheetDocumentId,
+        formSpreadsheetLinkCollectionId,
         formEntryKeyMaxLength,
         formEntryListLimitDefault,
         formEntryListLimitMax,
@@ -86,3 +101,26 @@ export 'src/form_server_handler.dart'
         FormRequireProjectWriter,
         FormServerHandler,
         FormServerHandlerOptions;
+export 'src/form_sheet.dart'
+    show
+        FormSheetException,
+        FormSheetMemorySpreadsheet,
+        FormSheetService,
+        FormSheetServiceMemory,
+        FormSpreadsheetInfo,
+        formIsValidSpreadsheetId,
+        formSheetTabDefault,
+        formSheetTabMaxLength,
+        formSpreadsheetIdFromText,
+        formSpreadsheetUri;
+export 'src/form_sheet_models.dart'
+    show
+        CvFormSheet,
+        CvFormSheetColumn,
+        FormSheetMixin,
+        FormSheetMixinExt,
+        FsFormSheet,
+        FsFormSpreadsheetLink,
+        formSheetColumnsFromExport,
+        formSheetToApi,
+        initFormSheetBuilders;

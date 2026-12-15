@@ -156,6 +156,10 @@ class FormTestContext {
   /// first one again; null when the deployment has none.
   final Future<void> Function(bool stranger)? signInStranger;
 
+  /// The sheets the handler of the server writes, needed by the sheet tests
+  /// (`testFormServerGroup(sheet: true)`).
+  final FormSheetServiceMemory? sheetService;
+
   /// Creates the context.
   FormTestContext({
     required this.apiService,
@@ -163,6 +167,7 @@ class FormTestContext {
     required this.firestore,
     required this.createProject,
     this.signInStranger,
+    this.sheetService,
   });
 }
 
@@ -183,10 +188,13 @@ Future<void> expectFormApiErrorCode(
 /// listed and withdrawn through the api.
 ///
 /// With [stranger], the tests of a second user without any access too: the
-/// context then has a [FormTestContext.signInStranger].
+/// context then has a [FormTestContext.signInStranger]. With [sheet], the
+/// tests of the sheet export: the context then has a
+/// [FormTestContext.sheetService], the one of the handler.
 void testFormServerGroup(
   Future<FormTestContext> Function() initContext, {
   bool stranger = false,
+  bool sheet = false,
 }) {
   group('form api', () {
     late FormTestContext context;
@@ -448,12 +456,32 @@ void testFormServerGroup(
       expect(DateTime.tryParse(summary.lastEntry.v!), isNotNull);
 
       // A limit.
+      var page = (await apiClient.getEntries(formId, limit: 1)).entries.v!;
+      expect(page.length, 1);
+      // The next page.
+      var next = (await apiClient.getEntries(
+        formId,
+        limit: 1,
+        before: page.single.created.v,
+      )).entries.v!;
+      expect(next.single.id.v, isNot(page.single.id.v));
       expect(
-        (await apiClient.getEntries(formId, limit: 1)).entries.v!.length,
-        1,
+        (await apiClient.getEntries(
+          formId,
+          before: next.single.created.v,
+        )).entries.v,
+        isEmpty,
+      );
+      expect(
+        (await apiClient.getAllEntries(formId)).map((entry) => entry.id.v),
+        [page.single.id.v, next.single.id.v],
       );
       await expectFormApiErrorCode(
         () => apiClient.getEntries(formId, limit: 0),
+        'invalid-argument',
+      );
+      await expectFormApiErrorCode(
+        () => apiClient.getEntries(formId, before: 'yesterday'),
         'invalid-argument',
       );
     });
@@ -591,6 +619,283 @@ void testFormServerGroup(
       expect((await apiClient.getEntries(formId)).entries.v, isEmpty);
     });
 
+    if (sheet) {
+      group('sheet', () {
+        late FormSheetServiceMemory sheets;
+        var spreadsheetIndex = 0;
+
+        setUpAll(() {
+          sheets = context.sheetService!;
+        });
+
+        /// A spreadsheet shared with the server (unless [shared] is
+        /// false), never used.
+        String newSpreadsheet({bool shared = true}) {
+          var id = 'spreadsheet_${stamp}_${++spreadsheetIndex}';
+          sheets.addSpreadsheet(id, shared: shared);
+          return id;
+        }
+
+        List<List<Object?>> tabOf(String spreadsheetId, String tab) =>
+            sheets.spreadsheets[spreadsheetId]!.tabs[tab]!;
+
+        /// The rows of a tab without the time of each entry.
+        List<List<Object?>> rowsOf(String spreadsheetId, String tab) => [
+          for (var row in tabOf(spreadsheetId, tab).skip(1)) row.sublist(1),
+        ];
+
+        Future<String> addEntry(
+          String formId, {
+          String name = 'Ada',
+          bool test = false,
+        }) async => (await apiClient.addEntry(
+          formId: formId,
+          uid: newUid(),
+          userTimestamp: userTimestamp,
+          answers: newFormTestCarAnswers(name: name),
+          test: test,
+        )).entryId.v!;
+
+        const header = ['Date', 'name', 'transport', 'seats', 'ok', 'days'];
+
+        test('get: nothing linked, the address to share with', () async {
+          var formId = await addForm(newFormTestForm());
+          var result = await apiClient.getSheet(formId);
+          expect(result.available.v, isTrue);
+          expect(result.shareWith.v, sheets.shareWithAddress);
+          expect(result.sheet.v, isNull);
+        });
+
+        test('set: the answers written, the tests left out', () async {
+          var formId = await addForm(newFormTestForm());
+          await addEntry(formId);
+          await addEntry(formId, name: 'Preview', test: true);
+          await addEntry(formId, name: 'Bob');
+          var spreadsheetId = newSpreadsheet();
+          var result = await apiClient.setSheet(
+            formId,
+            spreadsheetId: spreadsheetId,
+          );
+          var sheet = result.sheet.v!;
+          expect(sheet.spreadsheetId.v, spreadsheetId);
+          expect(sheet.tab.v, 'Réponses');
+          expect(sheet.isAuto, isFalse);
+          expect(sheet.rowCount.v, 2);
+          expect(sheet.columnList.map((column) => column.title.v), header);
+          expect(sheet.timeZone.v, 'Europe/Paris');
+          expect(sheet.synced.v, isNotNull);
+          expect(sheet.error.v, isNull);
+          var tab = tabOf(spreadsheetId, 'Réponses');
+          expect(tab.first, header);
+          expect(DateTime.tryParse(tab[1].first as String), isNotNull);
+          // The oldest first.
+          expect(rowsOf(spreadsheetId, 'Réponses'), [
+            ['Ada', 'Voiture', 3, 'Oui', 'sat, sun'],
+            ['Bob', 'Voiture', 3, 'Oui', 'sat, sun'],
+          ]);
+          // The tab of the spreadsheet left as it was.
+          expect(tabOf(spreadsheetId, 'Feuille 1'), isEmpty);
+          expect(
+            (await apiClient.getSheet(formId)).sheet.v!.spreadsheetId.v,
+            spreadsheetId,
+          );
+        });
+
+        test('set: not shared, unknown, invalid', () async {
+          var formId = await addForm(newFormTestForm());
+          await expectFormApiErrorCode(
+            () => apiClient.setSheet(
+              formId,
+              spreadsheetId: newSpreadsheet(shared: false),
+            ),
+            'permission-denied',
+          );
+          await expectFormApiErrorCode(
+            () => apiClient.setSheet(
+              formId,
+              spreadsheetId: 'spreadsheet_unknown_$stamp',
+            ),
+            'not-found',
+          );
+          await expectFormApiErrorCode(
+            () => apiClient.setSheet(formId, spreadsheetId: 'a/b'),
+            'invalid-argument',
+          );
+          await expectFormApiErrorCode(
+            () => apiClient.setSheet(
+              formId,
+              spreadsheetId: newSpreadsheet(),
+              tab: 'x' * (formSheetTabMaxLength + 1),
+            ),
+            'invalid-argument',
+          );
+          expect((await apiClient.getSheet(formId)).sheet.v, isNull);
+          await expectFormApiErrorCode(
+            () => apiClient.syncSheet(formId),
+            'failed-precondition',
+          );
+        });
+
+        test('auto: a row per new entry, once', () async {
+          var formId = await addForm(newFormTestForm());
+          var spreadsheetId = newSpreadsheet();
+          await apiClient.setSheet(
+            formId,
+            spreadsheetId: spreadsheetId,
+            tab: 'Trajets',
+            auto: true,
+          );
+          expect(tabOf(spreadsheetId, 'Trajets'), [header]);
+          sheets.writes.clear();
+          var uid = newUid();
+          for (var i = 0; i < 2; i++) {
+            // Sent twice: one entry, one row.
+            await apiClient.addEntry(
+              formId: formId,
+              uid: uid,
+              userTimestamp: userTimestamp,
+              answers: newFormTestCarAnswers(),
+            );
+          }
+          await addEntry(formId, name: 'Preview', test: true);
+          expect(sheets.writes, ['append $spreadsheetId Trajets']);
+          expect(rowsOf(spreadsheetId, 'Trajets'), [
+            ['Ada', 'Voiture', 3, 'Oui', 'sat, sun'],
+          ]);
+          var sheet = (await apiClient.getSheet(formId)).sheet.v!;
+          expect(sheet.rowCount.v, 1);
+          expect(sheet.tab.v, 'Trajets');
+        });
+
+        test('auto: the form changed, the tab written again', () async {
+          var formId = await addForm(newFormTestForm());
+          var spreadsheetId = newSpreadsheet();
+          await addEntry(formId);
+          await apiClient.setSheet(
+            formId,
+            spreadsheetId: spreadsheetId,
+            auto: true,
+          );
+          await forms.catalog.updateForm(formId, (form) {
+            form.questions.v = [
+              ...form.questionList,
+              CvFormQuestion()
+                ..id.v = 'phone'
+                ..type.v = formQuestionTypeText
+                ..text.v = 'Téléphone',
+            ];
+          });
+          await forms.synchronize();
+          sheets.writes.clear();
+          await apiClient.addEntry(
+            formId: formId,
+            uid: newUid(),
+            userTimestamp: userTimestamp,
+            answers: [
+              ...newFormTestCarAnswers(name: 'Bob'),
+              CvFormAnswer()
+                ..id.v = 'phone'
+                ..text.v = '0102030405',
+            ],
+          );
+          expect(sheets.writes, ['write $spreadsheetId Réponses']);
+          expect(tabOf(spreadsheetId, 'Réponses').first, [
+            ...header,
+            'Téléphone',
+          ]);
+          expect(rowsOf(spreadsheetId, 'Réponses'), [
+            ['Ada', 'Voiture', 3, 'Oui', 'sat, sun', null],
+            ['Bob', 'Voiture', 3, 'Oui', 'sat, sun', '0102030405'],
+          ]);
+        });
+
+        test('auto: Google out of reach, the entry kept', () async {
+          var formId = await addForm(newFormTestForm());
+          var spreadsheetId = newSpreadsheet();
+          await apiClient.setSheet(
+            formId,
+            spreadsheetId: spreadsheetId,
+            auto: true,
+          );
+          sheets.unavailable = true;
+          try {
+            await addEntry(formId);
+          } finally {
+            sheets.unavailable = false;
+          }
+          var result = await apiClient.getSheet(formId);
+          expect(result.sheet.v!.error.v, isNotNull);
+          expect(result.sheet.v!.errorTime.v, isNotNull);
+          expect(rowsOf(spreadsheetId, 'Réponses'), isEmpty);
+          // The next entry writes both.
+          sheets.writes.clear();
+          await addEntry(formId, name: 'Bob');
+          expect(sheets.writes, ['write $spreadsheetId Réponses']);
+          expect(rowsOf(spreadsheetId, 'Réponses').map((row) => row.first), [
+            'Ada',
+            'Bob',
+          ]);
+          var sheet = (await apiClient.getSheet(formId)).sheet.v!;
+          expect(sheet.error.v, isNull);
+          expect(sheet.rowCount.v, 2);
+
+          // A sync failing says so.
+          sheets.unavailable = true;
+          try {
+            await expectFormApiErrorCode(
+              () => apiClient.syncSheet(formId),
+              'unavailable',
+            );
+          } finally {
+            sheets.unavailable = false;
+          }
+          expect(
+            (await apiClient.getSheet(formId)).sheet.v!.error.v,
+            isNotNull,
+          );
+        });
+
+        test('sync: a deleted entry gone from the tab', () async {
+          var formId = await addForm(newFormTestForm());
+          var spreadsheetId = newSpreadsheet();
+          var entryId = await addEntry(formId);
+          await addEntry(formId, name: 'Bob');
+          await apiClient.setSheet(formId, spreadsheetId: spreadsheetId);
+          await apiClient.deleteEntry(formId: formId, entryId: entryId);
+          var result = await apiClient.syncSheet(formId);
+          expect(result.sheet.v!.rowCount.v, 1);
+          expect(rowsOf(spreadsheetId, 'Réponses').map((row) => row.first), [
+            'Bob',
+          ]);
+        });
+
+        test('a spreadsheet for one form at a time', () async {
+          var formId = await addForm(newFormTestForm());
+          var otherFormId = await addForm(newFormTestForm());
+          var spreadsheetId = newSpreadsheet();
+          var otherSpreadsheetId = newSpreadsheet();
+          await apiClient.setSheet(formId, spreadsheetId: spreadsheetId);
+          await expectFormApiErrorCode(
+            () => apiClient.setSheet(otherFormId, spreadsheetId: spreadsheetId),
+            'failed-precondition',
+          );
+          // Linked again by its own form: fine.
+          await apiClient.setSheet(formId, spreadsheetId: spreadsheetId);
+          // Another spreadsheet releases the first one.
+          await apiClient.setSheet(formId, spreadsheetId: otherSpreadsheetId);
+          await apiClient.setSheet(otherFormId, spreadsheetId: spreadsheetId);
+          // Unlinked, its spreadsheet is free.
+          var unlinked = await apiClient.setSheet(
+            otherFormId,
+            spreadsheetId: null,
+          );
+          expect(unlinked.sheet.v, isNull);
+          expect((await apiClient.getSheet(otherFormId)).sheet.v, isNull);
+          await apiClient.setSheet(formId, spreadsheetId: spreadsheetId);
+        });
+      });
+    }
+
     if (stranger) {
       group('stranger', () {
         late String formId;
@@ -634,6 +939,19 @@ void testFormServerGroup(
               answers: newFormTestCarAnswers(),
               test: true,
             ),
+            'permission-denied',
+          );
+          // Nor the sheet of the form.
+          await expectFormApiErrorCode(
+            () => apiClient.getSheet(formId),
+            'permission-denied',
+          );
+          await expectFormApiErrorCode(
+            () => apiClient.setSheet(formId, spreadsheetId: null),
+            'permission-denied',
+          );
+          await expectFormApiErrorCode(
+            () => apiClient.syncSheet(formId),
             'permission-denied',
           );
         });

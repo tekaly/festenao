@@ -3,6 +3,7 @@ import 'package:tkcms_common/tkcms_api.dart';
 
 import 'form_constants.dart';
 import 'form_fs_models.dart';
+import 'form_sheet_models.dart';
 
 /// The form a query is about.
 mixin ApiFormRefMixin implements CvModel {
@@ -177,8 +178,12 @@ class ApiFormEntryListQuery extends ApiQuery with ApiFormRefMixin {
   /// [formEntryListLimitMax] at most.
   final limit = CvField<int>('limit');
 
+  /// Only the entries stored before this time (ISO 8601): the `created` of
+  /// the last entry of the previous page.
+  final before = CvField<String>('before');
+
   @override
-  CvFields get fields => [...formRefFields, limit];
+  CvFields get fields => [...formRefFields, limit, before];
 }
 
 /// [apiCommandFormEntryList] result.
@@ -193,6 +198,52 @@ class ApiFormEntryListResult extends ApiResult {
   CvFields get fields => [entries, summary];
 }
 
+/// [apiCommandFormSheetGet] query.
+class ApiFormSheetGetQuery extends ApiQuery with ApiFormRefMixin {
+  @override
+  CvFields get fields => formRefFields;
+}
+
+/// [apiCommandFormSheetSet] query: links the spreadsheet [spreadsheetId]
+/// to the form, or unlinks the one it has when null.
+class ApiFormSheetSetQuery extends ApiQuery with ApiFormRefMixin {
+  /// The spreadsheet, shared with the server as an editor; null to unlink.
+  final spreadsheetId = CvField<String>('spreadsheetId');
+
+  /// The tab the answers are written to, created when missing and
+  /// rewritten at each sync; `formSheetTabDefault` of the language of the
+  /// form when null.
+  final tab = CvField<String>('tab');
+
+  /// Whether each new entry is added to the tab when it is stored.
+  final auto = CvField<bool>('auto');
+
+  @override
+  CvFields get fields => [...formRefFields, spreadsheetId, tab, auto];
+}
+
+/// [apiCommandFormSheetSync] query.
+class ApiFormSheetSyncQuery extends ApiQuery with ApiFormRefMixin {
+  @override
+  CvFields get fields => formRefFields;
+}
+
+/// The result of the sheet commands: the sheet of the form, and what an
+/// organizer needs to link one.
+class ApiFormSheetResult extends ApiResult {
+  /// Whether the server can write sheets at all.
+  final available = CvField<bool>('available');
+
+  /// The address to share a spreadsheet with, as an editor.
+  final shareWith = CvField<String>('shareWith');
+
+  /// The sheet of the form, null when it has none.
+  final sheet = CvModelField<CvFormSheet>('sheet');
+
+  @override
+  CvFields get fields => [available, shareWith, sheet];
+}
+
 var _buildersInitialized = false;
 
 /// Registers the form api models (idempotent).
@@ -203,6 +254,7 @@ void initFormApiBuilders() {
   _buildersInitialized = true;
   initTkCmsApiBuilders();
   initFormFsBuilders();
+  initFormSheetBuilders();
   cvAddConstructors([
     ApiFormGetQuery.new,
     ApiFormGetResult.new,
@@ -213,5 +265,9 @@ void initFormApiBuilders() {
     ApiFormDeleteEntryResult.new,
     ApiFormEntryListQuery.new,
     ApiFormEntryListResult.new,
+    ApiFormSheetGetQuery.new,
+    ApiFormSheetSetQuery.new,
+    ApiFormSheetSyncQuery.new,
+    ApiFormSheetResult.new,
   ]);
 }

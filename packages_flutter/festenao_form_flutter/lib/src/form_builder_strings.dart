@@ -518,4 +518,146 @@ class FormBuilderStrings {
 
   /// The refresh action.
   String get refresh => _t('Refresh', 'Actualiser');
+
+  /// The csv export of the answers.
+  String get exportCsv => _t('Export as csv', 'Exporter en csv');
+
+  /// The csv export is ready (its file name).
+  String exportCsvDone(String filename) =>
+      _t('Exported: $filename', 'Exporté : $filename');
+
+  /// The csv export failed.
+  String get exportCsvError => _t(
+    'The answers could not be exported.',
+    "Les réponses n'ont pas pu être exportées.",
+  );
+
+  /// The title of the Google Sheets section.
+  String get sheetTitle => _t('Google Sheets', 'Google Sheets');
+
+  /// No spreadsheet linked yet.
+  String get sheetNone => _t(
+    'Keep the answers in a Google spreadsheet of yours, updated by the server.',
+    'Gardez les réponses dans une feuille Google Sheets à vous, tenue à '
+        'jour par le serveur.',
+  );
+
+  /// The link action.
+  String get sheetLink => _t('Link a spreadsheet', 'Lier une feuille');
+
+  /// The open action of the spreadsheet.
+  String get sheetOpen => _t('Open', 'Ouvrir');
+
+  /// The sync action.
+  String get sheetSync => _t('Write again', 'Synchroniser');
+
+  /// The settings action.
+  String get sheetSettings => _t('Settings', 'Réglages');
+
+  /// The unlink action.
+  String get sheetUnlink => _t('Unlink', 'Délier');
+
+  /// The confirmation of the unlink.
+  String get sheetUnlinkConfirm => _t(
+    'Unlink this spreadsheet? It keeps what it holds; new answers are no '
+        'longer written there.',
+    'Délier cette feuille ? Elle garde ce qu’elle contient ; les nouvelles '
+        'réponses n’y sont plus écrites.',
+  );
+
+  /// The first step of the link: create the spreadsheet.
+  String get sheetStepCreate => _t(
+    '1. Create a spreadsheet in Google Sheets (sheets.new).',
+    '1. Créez une feuille dans Google Sheets (sheets.new).',
+  );
+
+  /// The second step: share it with the server.
+  String get sheetStepShare => _t(
+    '2. Share it, as an editor, with this address:',
+    '2. Partagez-la, en tant qu’éditeur, avec cette adresse :',
+  );
+
+  /// The third step: paste its link.
+  String get sheetStepPaste =>
+      _t('3. Paste its link here.', '3. Collez son lien ici.');
+
+  /// The address is copied.
+  String get sheetAddressCopied => _t('Address copied', 'Adresse copiée');
+
+  /// The field of the link of the spreadsheet.
+  String get sheetUrl => _t('Link of the spreadsheet', 'Lien de la feuille');
+
+  /// The link is not one of a spreadsheet.
+  String get sheetUrlInvalid => _t(
+    'Not the link of a Google spreadsheet.',
+    "Ce n'est pas le lien d'une feuille Google Sheets.",
+  );
+
+  /// The field of the tab.
+  String get sheetTab => _t('Tab', 'Onglet');
+
+  /// The help of the tab field.
+  String sheetTabHint(String tab) => _t(
+    '"$tab" when empty. Created when missing, rewritten at each sync: keep '
+        'your own work in other tabs.',
+    '« $tab » si vide. Créé s’il manque, réécrit à chaque synchronisation : '
+        'gardez votre travail dans d’autres onglets.',
+  );
+
+  /// The toggle adding each new answer at once.
+  String get sheetAuto => _t(
+    'Add each new answer at once',
+    'Ajouter chaque nouvelle réponse aussitôt',
+  );
+
+  /// The tab and the spreadsheet linked.
+  String sheetLinked(String title, String tab) =>
+      _t('$title, tab "$tab"', '$title, onglet « $tab »');
+
+  /// Each new answer is added.
+  String get sheetAutoOn =>
+      _t('Each new answer is added.', 'Chaque nouvelle réponse est ajoutée.');
+
+  /// The answers are written on demand.
+  String get sheetAutoOff =>
+      _t('Written when you sync.', 'Écrites quand vous synchronisez.');
+
+  /// The last write (its time, its rows).
+  String sheetSynced(String time, int rows) => _t(
+    'Last written $time, $rows ${rows == 1 ? 'answer' : 'answers'}',
+    'Écrite le $time, $rows ${rows > 1 ? 'réponses' : 'réponse'}',
+  );
+
+  /// The last write failed.
+  String sheetFailed(String error) =>
+      _t('Last write failed: $error', 'Dernière écriture échouée : $error');
+
+  /// The spreadsheet is not shared with the server.
+  String sheetNotShared(String? address) => _t(
+    'The spreadsheet is not shared with ${address ?? 'the server'} as an '
+        'editor.',
+    "La feuille n'est pas partagée avec ${address ?? 'le serveur'} en tant "
+        'qu’éditeur.',
+  );
+
+  /// The spreadsheet is linked to another form.
+  String get sheetTaken => _t(
+    'This spreadsheet is linked to another form.',
+    'Cette feuille est déjà liée à un autre formulaire.',
+  );
+
+  /// No such spreadsheet.
+  String get sheetNotFound => _t(
+    'Spreadsheet not found: check its link.',
+    'Feuille introuvable : vérifiez son lien.',
+  );
+
+  /// Google Sheets could not be reached.
+  String get sheetUnavailable => _t(
+    'Google Sheets could not be reached, try again later.',
+    "Google Sheets n'a pas pu être joint, réessayez plus tard.",
+  );
+
+  /// The answers were written.
+  String get sheetWritten => _t('Answers written', 'Réponses écrites');
 }

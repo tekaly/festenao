@@ -10,6 +10,7 @@ import 'package:tekaly_sdb_synced/synced_sdb_internals.dart'
 
 import 'form_constants.dart';
 import 'form_fs_models.dart';
+import 'form_sheet_models.dart';
 
 /// The root document of the forms of a festenao project:
 /// `app/<app>/project/<projectId>/data/<dataId>` ([formDataIdDefault] when
@@ -66,6 +67,7 @@ class FormFirestoreDatabase {
   /// The forms of [app] in [firestore].
   FormFirestoreDatabase({required this.firestore, required this.app}) {
     initFormFsBuilders();
+    initFormSheetBuilders();
   }
 
   /// The summary of a form, `app/<app>/form_result/<projectId>/<dataId>/<formId>`.
@@ -118,13 +120,122 @@ class FormFirestoreDatabase {
     });
   }
 
+  /// The sheet of a form, below its summary
+  /// (`.../<formId>/export/sheet`).
+  CvDocumentReference<FsFormSheet> sheetRef(FormRef ref) => summaryRef(
+    ref,
+  ).collection<FsFormSheet>(formExportCollectionId).doc(formSheetDocumentId);
+
+  /// The link of the spreadsheet [spreadsheetId] to its form,
+  /// `app/<app>/form_sheet/<spreadsheetId>`.
+  CvDocumentReference<FsFormSpreadsheetLink> spreadsheetLinkRef(
+    String spreadsheetId,
+  ) => CvDocumentReference<CvFirestoreDocument>('app/$app')
+      .collection<FsFormSpreadsheetLink>(formSpreadsheetLinkCollectionId)
+      .doc(spreadsheetId);
+
+  /// The sheet of a form, null when it has none.
+  Future<FsFormSheet?> getSheet(FormRef ref) async {
+    var sheet = await sheetRef(ref).get(firestore);
+    return sheet.exists ? sheet : null;
+  }
+
+  static bool _linkIsOf(FsFormSpreadsheetLink link, FormRef ref) =>
+      link.projectId.v == ref.projectId &&
+      link.dataId.v == ref.dataId &&
+      link.formId.v == ref.formId;
+
+  /// Links the spreadsheet of [sheet] to the form [ref] and stores [sheet]
+  /// as its sheet, in one transaction; the spreadsheet linked before, if
+  /// any, is released. False, nothing written, when the spreadsheet is
+  /// linked to another form.
+  Future<bool> linkSheet(FormRef ref, FsFormSheet sheet) async {
+    var spreadsheetId = sheet.spreadsheetId.v!;
+    var sheetRef = this.sheetRef(ref);
+    var linkRef = spreadsheetLinkRef(spreadsheetId);
+    return await firestore.cvRunTransaction((txn) async {
+      var link = await txn.refGet(linkRef);
+      if (link.exists && !_linkIsOf(link, ref)) {
+        return false;
+      }
+      var previous = await txn.refGet(sheetRef);
+      var previousId = previous.exists ? previous.spreadsheetId.v : null;
+      FsFormSpreadsheetLink? previousLink;
+      if (previousId != null && previousId != spreadsheetId) {
+        previousLink = await txn.refGet(spreadsheetLinkRef(previousId));
+      }
+      if (previousLink != null &&
+          previousLink.exists &&
+          _linkIsOf(previousLink, ref)) {
+        txn.refDelete(spreadsheetLinkRef(previousId!));
+      }
+      txn.refSet(
+        linkRef,
+        FsFormSpreadsheetLink()
+          ..projectId.v = ref.projectId
+          ..dataId.v = ref.dataId
+          ..formId.v = ref.formId,
+      );
+      txn.refSet(sheetRef, sheet);
+      return true;
+    });
+  }
+
+  /// Removes the sheet of the form [ref] and releases its spreadsheet.
+  Future<void> unlinkSheet(FormRef ref) async {
+    var sheetRef = this.sheetRef(ref);
+    await firestore.cvRunTransaction((txn) async {
+      var sheet = await txn.refGet(sheetRef);
+      if (!sheet.exists) {
+        return;
+      }
+      if (sheet.spreadsheetId.v case var spreadsheetId?) {
+        var linkRef = spreadsheetLinkRef(spreadsheetId);
+        var link = await txn.refGet(linkRef);
+        if (link.exists && _linkIsOf(link, ref)) {
+          txn.refDelete(linkRef);
+        }
+      }
+      txn.refDelete(sheetRef);
+    });
+  }
+
+  /// Changes the sheet of the form [ref] by [update], in a transaction,
+  /// only while it is still linked to [spreadsheetId] (an unlink or another
+  /// spreadsheet meanwhile wins). The sheet stored, null when left as it
+  /// is.
+  Future<FsFormSheet?> updateSheet(
+    FormRef ref,
+    String spreadsheetId,
+    void Function(FsFormSheet sheet) update,
+  ) async {
+    var sheetRef = this.sheetRef(ref);
+    return await firestore.cvRunTransaction((txn) async {
+      var sheet = await txn.refGet(sheetRef);
+      if (!sheet.exists || sheet.spreadsheetId.v != spreadsheetId) {
+        return null;
+      }
+      update(sheet);
+      txn.refSet(sheetRef, sheet);
+      return sheet;
+    });
+  }
+
   /// Stores [entry] (its project, form, version, respondent, times and
   /// answers set) and counts it in the summary unless it is a test, in one
   /// transaction. Its id is [formEntryId]: the entry of a respondent and a
   /// user timestamp already stored is left as it is.
   ///
   /// Returns the stored entry, its path set.
-  Future<FsFormEntry> addEntry(FormRef ref, FsFormEntry entry) async {
+  Future<FsFormEntry> addEntry(FormRef ref, FsFormEntry entry) async =>
+      (await storeEntry(ref, entry)).entry;
+
+  /// [addEntry], telling whether the entry was [added] (false: it was
+  /// stored already, [entry] is the one stored then).
+  Future<({FsFormEntry entry, bool added})> storeEntry(
+    FormRef ref,
+    FsFormEntry entry,
+  ) async {
     var entryRef = this.entryRef(
       ref,
       formEntryId(uid: entry.uid.v!, userTimestamp: entry.userTimestamp.v!),
@@ -133,7 +244,7 @@ class FormFirestoreDatabase {
     return await firestore.cvRunTransaction((txn) async {
       var existing = await txn.refGet(entryRef);
       if (existing.exists) {
-        return existing;
+        return (entry: existing, added: false);
       }
       if (!entry.isTest) {
         var summary = await txn.refGet(summaryRef);
@@ -143,7 +254,7 @@ class FormFirestoreDatabase {
         txn.refSet(summaryRef, summary);
       }
       txn.refSet(entryRef, entry);
-      return entry..path = entryRef.path;
+      return (entry: entry..path = entryRef.path, added: true);
     });
   }
 
@@ -194,12 +305,20 @@ class FormFirestoreDatabase {
     });
   }
 
-  /// The entries of a form, the last stored first, [limit] at most; the
-  /// test ones are among them ([FormEntryMixinExt.isTest]).
-  Future<List<FsFormEntry>> getEntries(FormRef ref, {int? limit}) async {
+  /// The entries of a form, the last stored first, [limit] at most, those
+  /// stored before [before] only when set (the next page); the test ones
+  /// are among them ([FormEntryMixinExt.isTest]).
+  Future<List<FsFormEntry>> getEntries(
+    FormRef ref, {
+    int? limit,
+    Timestamp? before,
+  }) async {
     var query = entryCollection(
       ref,
     ).query().orderBy(_entryModel.created.name, descending: true);
+    if (before != null) {
+      query = query.startAfter(values: [before]);
+    }
     if (limit != null) {
       query = query.limit(limit);
     }

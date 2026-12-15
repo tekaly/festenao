@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:festenao_common/festenao_sdb.dart';
 import 'package:festenao_form/festenao_form.dart';
 import 'package:festenao_form_common/festenao_form_common.dart';
@@ -487,5 +489,134 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
     await tester.pumpAndSettle();
     expect(api.deleted, ['e2']);
+  });
+  testWidgets('the answers as csv: the tests left out', (tester) async {
+    tester.view.physicalSize = const Size(1000, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var saved = <String, Uint8List>{};
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: FormResultsView(
+            apiClient: FormBuilderTestApiClient(),
+            formId: 'f1',
+            form: formBuilderTestRidesForm(),
+            saveFile: (filename, bytes) async => saved[filename] = bytes,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // No sheet export on this server.
+    expect(find.text('Google Sheets'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('form_results_csv')));
+    await tester.pumpAndSettle();
+    var filename = saved.keys.single;
+    expect(filename, matches(RegExp(r'^rides_\d{4}-\d{2}-\d{2}\.csv$')));
+    var lines = utf8.decode(saved[filename]!.sublist(3)).split('\r\n');
+    expect(lines.first, 'Date,How do you come?,Free seats');
+    expect(lines.skip(1).map((line) => line.split(',').skip(1).join(',')), [
+      'Bike,',
+      'Car,3',
+    ]);
+    expect(find.text('Exported: $filename'), findsOneWidget);
+  });
+
+  testWidgets('a Google sheet: linked, written again, unlinked', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var api = FormBuilderTestApiClient()..sheetAvailable = true;
+    var opened = <Uri>[];
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: FormResultsView(
+            apiClient: api,
+            formId: 'f1',
+            form: formBuilderTestRidesForm(),
+            openUri: opened.add,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Google Sheets'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('form_sheet_link')));
+    await tester.pumpAndSettle();
+    // The steps, the address to share with.
+    expect(find.text('forms@server.test'), findsOneWidget);
+    expect(find.textContaining('"Answers" when empty'), findsOneWidget);
+
+    // Not a link of a spreadsheet.
+    await tester.enterText(
+      find.byKey(const ValueKey('form_sheet_url')),
+      'https://example.com',
+    );
+    await tester.tap(find.byKey(const ValueKey('form_sheet_save')));
+    await tester.pumpAndSettle();
+    expect(find.text('Not the link of a Google spreadsheet.'), findsOneWidget);
+    expect(api.sheetCalls, isEmpty);
+
+    // Not shared with the server: said, the dialog stays.
+    await tester.enterText(
+      find.byKey(const ValueKey('form_sheet_url')),
+      'https://docs.google.com/spreadsheets/d/not_shared_spreadsheet/edit',
+    );
+    await tester.tap(find.byKey(const ValueKey('form_sheet_save')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'The spreadsheet is not shared with forms@server.test as an editor.',
+      ),
+      findsOneWidget,
+    );
+
+    const id = 'spreadsheet_0123456789';
+    await tester.enterText(
+      find.byKey(const ValueKey('form_sheet_url')),
+      'https://docs.google.com/spreadsheets/d/$id/edit#gid=0',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('form_sheet_tab')),
+      'Rides',
+    );
+    await tester.tap(find.byKey(const ValueKey('form_sheet_save')));
+    await tester.pumpAndSettle();
+    expect(api.sheetCalls.last, 'set $id Rides true');
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Rides sheet, tab "Rides"'), findsOneWidget);
+    expect(find.text('Each new answer is added.'), findsOneWidget);
+    expect(find.textContaining('2 answers'), findsWidgets);
+
+    await tester.tap(find.byKey(const ValueKey('form_sheet_open')));
+    expect(
+      opened.single.toString(),
+      'https://docs.google.com/spreadsheets/d/$id/edit',
+    );
+
+    await tester.tap(find.byKey(const ValueKey('form_sheet_sync')));
+    await tester.pumpAndSettle();
+    expect(api.sheetCalls.last, 'sync');
+
+    // The settings: the link and the tab as they are, auto turned off.
+    await tester.tap(find.byKey(const ValueKey('form_sheet_settings')));
+    await tester.pumpAndSettle();
+    expect(find.text('Rides'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('form_sheet_auto')));
+    await tester.tap(find.byKey(const ValueKey('form_sheet_save')));
+    await tester.pumpAndSettle();
+    expect(api.sheetCalls.last, 'set $id Rides false');
+    expect(find.text('Written when you sync.'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('form_sheet_unlink')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Unlink'));
+    await tester.pumpAndSettle();
+    expect(api.sheetCalls.last, 'set null null false');
+    expect(find.byKey(const ValueKey('form_sheet_link')), findsOneWidget);
   });
 }

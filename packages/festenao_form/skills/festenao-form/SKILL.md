@@ -10,8 +10,9 @@ description: >-
   conditions (formShownQuestions), the validation shared by a player and a
   server (formValidateAnswers, FormAnswerError codes), the checks of an
   editor (formDefinitionIssues), FormPlayerController (one question per
-  screen or one page), and reading the first survey model
-  (formDefinitionFromSurveyMap).
+  screen or one page), the answers as a table for a csv or a spreadsheet
+  (formExportTable, formExportColumns, formExportCell), and reading the
+  first survey model (formDefinitionFromSurveyMap).
 ---
 
 # Forms core (festenao_form)
@@ -54,6 +55,18 @@ it, so an answer refused on the server is refused the same way in the form.
 * Dates are `yyyy-MM-dd` strings, `openAt` and `closeAt` ISO 8601 UTC
   strings (`isOpenAt(now)`).
 * Before opening a form, `formDefinitionIssues(form)` must be empty.
+* **Exports** (a csv, a Google sheet) share one table:
+  `formExportTable(form, entries, formatTime:, texts:)` with
+  `FormExportEntry(time:, answers:)`, the oldest first, gives a header
+  (`Date`, then a column per answerable question in form order, its
+  title `sheetColumn` else its text, then the ids of questions deleted
+  since; a repeated title gets ` (2)`) and a row per entry. A cell holds
+  the `sheetValue` (else the text) of the choices, joined by `, `, the
+  free value of an "other" in its place, yes or no
+  (`FormExportTexts.of(language)`), an `int` as a number. Times default
+  to local `yyyy-MM-dd HH:mm:ss` (`formExportTimeText`). A text
+  starting with `=` stays a text: a csv writer prefixes it (festenao
+  form flutter `formCsvCell`), a sheet is written in `RAW`.
 
 ## Example
 

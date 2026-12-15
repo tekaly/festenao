@@ -1,16 +1,23 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:festenao_form/festenao_form.dart';
 import 'package:festenao_form_common/festenao_form_common.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tekaly_file_download/download_file.dart';
+import 'package:tekartik_app_url_launcher_flutter/web_launch_uri.dart';
 
 import 'form_builder_strings.dart';
 import 'form_builder_views.dart';
+import 'form_results_export.dart';
+import 'form_sheet_view.dart';
 
 /// The answers of a form, as its writers read them through the api
 /// (`form/entry_list`): the summary (one card per question: the choices
 /// counted, the numbers averaged, yes and no) and each answer, the last
 /// first, which a writer can delete. Test answers are hidden unless asked.
+/// The answers are exported as csv, and kept in a Google sheet when the
+/// server has the sheet export ([FormSheetView]).
 class FormResultsView extends StatefulWidget {
   /// Reads and deletes the entries.
   final FormApiClient apiClient;
@@ -22,12 +29,21 @@ class FormResultsView extends StatefulWidget {
   /// their choices.
   final CvFormDefinitionMixin form;
 
+  /// Saves the csv export ([filename], its [bytes]): a download on the
+  /// web, a save dialog elsewhere by default.
+  final Future<void> Function(String filename, Uint8List bytes)? saveFile;
+
+  /// Opens a spreadsheet, in a new tab of the browser by default.
+  final void Function(Uri uri)? openUri;
+
   /// The answers of the form [formId].
   const FormResultsView({
     super.key,
     required this.apiClient,
     required this.formId,
     required this.form,
+    this.saveFile,
+    this.openUri,
   });
 
   @override
@@ -70,6 +86,39 @@ class _FormResultsViewState extends State<FormResultsView>
       }
     }
   }
+
+  var _exporting = false;
+
+  Future<void> _exportCsv() async {
+    var strings = FormBuilderStrings.of(context);
+    var messenger = ScaffoldMessenger.of(context);
+    setState(() => _exporting = true);
+    try {
+      var entries = await widget.apiClient.getAllEntries(widget.formId);
+      var filename = formResultsCsvFilename(
+        widget.form.name.v,
+        widget.formId,
+        DateTime.now(),
+      );
+      var bytes = formCsvBytes(formResultsCsv(widget.form, entries));
+      var saveFile = widget.saveFile ?? _downloadFile;
+      await saveFile(filename, bytes);
+      messenger.showSnackBar(
+        SnackBar(content: Text(strings.exportCsvDone(filename))),
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(strings.exportCsvError)));
+    } finally {
+      if (mounted) {
+        setState(() => _exporting = false);
+      }
+    }
+  }
+
+  static Future<void> _downloadFile(String filename, Uint8List bytes) =>
+      downloadFile(
+        DownloadFileInfo(filename: filename, data: bytes, mimeType: 'text/csv'),
+      );
 
   Future<void> _delete(CvFormEntry entry) async {
     var strings = FormBuilderStrings.of(context);
@@ -127,11 +176,24 @@ class _FormResultsViewState extends State<FormResultsView>
                   ),
                 ),
                 IconButton(
+                  key: const ValueKey('form_results_csv'),
+                  tooltip: strings.exportCsv,
+                  icon: const Icon(Icons.download_rounded),
+                  onPressed: _exporting ? null : _exportCsv,
+                ),
+                IconButton(
                   tooltip: strings.refresh,
                   icon: const Icon(Icons.refresh),
                   onPressed: _loading ? null : _load,
                 ),
               ],
+            ),
+            const SizedBox(height: 8),
+            FormSheetView(
+              apiClient: widget.apiClient,
+              formId: widget.formId,
+              form: widget.form,
+              onOpen: widget.openUri ?? webLaunchUri,
             ),
             if (summary != null && (summary.entryCount.v ?? 0) > 0) ...[
               const SizedBox(height: 8),

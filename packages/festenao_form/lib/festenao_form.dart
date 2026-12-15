@@ -1,6 +1,7 @@
 /// Forms (tkform): the definition of a form and its typed questions, the
 /// answers, the "show when" conditions, the validation shared by the
-/// player and the server, the controller of a player. Pure Dart.
+/// player and the server, the controller of a player, the table of the
+/// answers a csv file or a sheet holds. Pure Dart.
 library;
 
 export 'src/form_engine.dart'
@@ -38,6 +39,17 @@ export 'src/form_engine.dart'
         formShownQuestions,
         formValidateAnswer,
         formValidateAnswers;
+export 'src/form_export.dart'
+    show
+        FormExportColumn,
+        FormExportEntry,
+        FormExportTable,
+        FormExportTexts,
+        formExportCell,
+        formExportColumns,
+        formExportQuestionTitle,
+        formExportTable,
+        formExportTimeText;
 export 'src/form_legacy.dart'
     show formDefinitionFromSurveyMap, formQuestionFromSurveyMap;
 export 'src/form_model.dart'

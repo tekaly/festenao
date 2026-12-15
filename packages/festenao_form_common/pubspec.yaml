@@ -45,6 +45,17 @@ dependencies:
       path: packages/tkcms_common
   # The api test runner (lib/test).
   dev_test: ">=1.0.3"
+  # The sheet export on Google Sheets (festenao_form_gsheet.dart, server
+  # only).
+  googleapis: ">=14.0.0"
+  http: ">=1.2.0"
+  tekartik_gsheet_api_utils:
+    git:
+      url: https://github.com/tekartik/gapi.dart
+      path: gsheet_api_utils
+    version: '>=0.1.0'
+  # The times of the entries in the time zone of a spreadsheet.
+  timezone: ">=0.10.0"
 
 dev_dependencies:
   test: ">=1.31.0"

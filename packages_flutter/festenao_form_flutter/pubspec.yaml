@@ -45,6 +45,24 @@ dependencies:
       url: https://github.com/tekaly/funi
       path: funi_ui_flutter
   qr_flutter: ">=4.1.0"
+  # The csv export of the answers.
+  tekartik_app_csv:
+    git:
+      url: https://github.com/tekartik/app_common_utils.dart
+      path: app_csv
+  tekaly_file_download:
+    git:
+      url: https://github.com/tekartikprj/tekaly
+      path: flutter_packages/file_download
+  # Opens the Google sheet of a form.
+  tekartik_app_url_launcher_flutter:
+    git:
+      url: https://github.com/tekartik/app_flutter_utils.dart
+      path: app_url_launcher
+  tkcms_common:
+    git:
+      url: https://github.com/tekartikprj/tkcms.git
+      path: packages/tkcms_common
 
 dev_dependencies:
   flutter_test:

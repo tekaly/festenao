@@ -21,6 +21,10 @@ export 'src/form_api_models.dart'
         ApiFormGetResult,
         ApiFormRefMixin,
         ApiFormRefMixinExt,
+        ApiFormSheetGetQuery,
+        ApiFormSheetResult,
+        ApiFormSheetSetQuery,
+        ApiFormSheetSyncQuery,
         CvFormAnswerError,
         CvFormAnswerErrorExt,
         formAnswerErrorToApi,
@@ -31,6 +35,9 @@ export 'src/form_constants.dart'
         apiCommandFormDeleteEntry,
         apiCommandFormEntryList,
         apiCommandFormGet,
+        apiCommandFormSheetGet,
+        apiCommandFormSheetSet,
+        apiCommandFormSheetSync,
         formDataIdDefault,
         formEntryKeyMaxLength,
         formEntryListLimitDefault,
@@ -47,3 +54,17 @@ export 'src/form_fs_models.dart'
         FormRef,
         FormSummaryMixin,
         formSummaryApply;
+export 'src/form_sheet.dart'
+    show
+        formIsValidSpreadsheetId,
+        formSheetTabDefault,
+        formSheetTabMaxLength,
+        formSpreadsheetIdFromText,
+        formSpreadsheetUri;
+export 'src/form_sheet_models.dart'
+    show
+        CvFormSheet,
+        CvFormSheetColumn,
+        FormSheetMixin,
+        FormSheetMixinExt,
+        initFormSheetBuilders;

@@ -12,6 +12,8 @@ void main() {
   late String summaryPath;
   late String entryPath;
   late String entriesPath;
+  late String sheetPath;
+  late String spreadsheetLinkPath;
   var definitionPath =
       '${festenaoProjectFormRootDocument(app: app, projectId: projectId).path}'
       '/data/$formStoreName|${ref.formId}';
@@ -28,6 +30,8 @@ void main() {
     summaryPath = database.summaryRef(ref).path;
     entryPath = database.entryRef(ref, 'e1').path;
     entriesPath = database.entryCollection(ref).path;
+    sheetPath = database.sheetRef(ref).path;
+    spreadsheetLinkPath = database.spreadsheetLinkRef('s1').path;
   });
   tearDownAll(() async {
     await ctx.close();
@@ -35,7 +39,7 @@ void main() {
 
   /// The paths of the results, denied to whoever [ctx] acts as.
   Future<void> expectResultsDenied(String who) async {
-    for (var path in [summaryPath, entryPath]) {
+    for (var path in [summaryPath, entryPath, sheetPath, spreadsheetLinkPath]) {
       await expectPermissionDenied(
         () => ctx.firestore.doc(path).get(),
         reason: '$who get $path',
@@ -91,6 +95,8 @@ void main() {
       await admin.doc(definitionPath).set({'syncChangeId': 1});
       await admin.doc(summaryPath).set({'entryCount': 1});
       await admin.doc(entryPath).set({'uid': 'u1'});
+      await admin.doc(sheetPath).set({'spreadsheetId': 's1'});
+      await admin.doc(spreadsheetLinkPath).set({'projectId': projectId});
 
       await expectResultsDenied('admin');
       await ctx.signOut();

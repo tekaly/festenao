@@ -9,7 +9,10 @@ description: >-
   form/add_entry, form/delete_entry, form/entry_list, FormApiClient,
   FormFirestoreDatabase (the entries FsFormEntry and the summary
   FsFormSummary in the server-only app/<app>/form_result collection),
-  FormRef, formEntryId, and the test runner testFormServerGroup.
+  FormRef, formEntryId, the Google sheet export of the answers
+  (form/sheet_get, form/sheet_set, form/sheet_sync, FormSheetService,
+  FormSheetServiceGoogle on the runtime service account,
+  FormSheetServiceMemory), and the test runner testFormServerGroup.
 ---
 
 # Forms as project data (festenao_form_common)
@@ -84,7 +87,11 @@ and the controller of a player are in `festenao_form` (skill
     withdraws it within `formEntryWithdrawDelay` (a day); without, a writer
     of the project deletes any entry.
   - `form/entry_list` (writers of the project): the entries, the last
-    first (`limit`, 200 by default, 1000 at most), and the summary.
+    first (`limit`, 200 by default, 1000 at most), and the summary;
+    `before` (the `created` of the last entry read) gives the next
+    page. `FormApiClient.getAllEntries` reads them all.
+  - `form/sheet_get`, `form/sheet_set`, `form/sheet_sync` (writers of
+    the project): the Google sheet of a form, below.
 * **Summary.** `FsFormSummary`: `entryCount` and, per question id,
   `answeredCount`, `choiceCounts`, `intSum` (`intAverage`), `intMin`,
   `intMax`, `boolTrue`, `boolFalse`, updated in the transaction of each
@@ -93,13 +100,44 @@ and the controller of a player are in `festenao_form` (skill
 * The limit of entries per respondent id (`FormRateLimiter`, 20 in 10
   minutes) is in the memory of one server instance: it slows a script, it
   is not a protection.
+* **Google sheet.** The organizer creates a spreadsheet in their Drive
+  and shares it, as an editor, with the address of the server
+  (`shareWith`); the server never creates one (a service account may
+  have no Drive storage). `form/sheet_set` (`spreadsheetId` from
+  `formSpreadsheetIdFromText(link)`, `tab`, default
+  `formSheetTabDefault(language)`, `auto`) checks it can read it,
+  links it, then writes the tab whole: created when missing (header
+  frozen), cleared and rewritten otherwise, `RAW` values, the test
+  entries left out, times in the time zone of the spreadsheet. A null
+  `spreadsheetId` unlinks (the spreadsheet keeps what it holds). One
+  spreadsheet serves one form (`app/<app>/form_sheet/<spreadsheetId>`,
+  `failed-precondition` otherwise). With `auto`, each new non-test
+  entry appends a row (the whole tab when the questions changed or the
+  last write failed), within `formSheetAutoTimeout`: a failure is kept
+  in `error`, never fails the entry. `form/sheet_sync` writes it whole
+  again. The state (`FsFormSheet`: columns, `rowCount`, `synced`,
+  `error`) is at `.../<formId>/export/sheet`, server only. Errors:
+  `permission-denied` (not shared: its message names the address),
+  `not-found`, `unavailable`. The sheet is a copy: the answers are read
+  from Firestore, never back from it.
+* **Sheet service.** `FormServerHandlerOptions(sheetService:)`; none
+  gives `available: false` and the client hides the sheet. Deployed:
+  `FormSheetServiceGoogle.metadataServer()`
+  (`package:festenao_form_common/festenao_form_gsheet.dart`, dart:io):
+  the runtime service account of the functions, its token from the
+  metadata server with the Sheets scope, no key; the Sheets API must be
+  enabled on the project (`sheets.googleapis.com`). Tests and demos:
+  `FormSheetServiceMemory` (`addSpreadsheet`, `unavailable`, `writes`).
 * **Client.** `FormApiClient(apiService:, projectId:)` on any
   `TkCmsApiServiceBaseV2`: `getForm`, `addEntry`, `withdrawEntry`,
-  `deleteEntry`, `getEntries`.
+  `deleteEntry`, `getEntries`, `getAllEntries`, `getSheet`,
+  `setSheet`, `syncSheet`.
 * **Tests.** `testFormServerGroup(() async => FormTestContext(...))`
   (`package:festenao_form_common/test/form_server_test_runner.dart`) runs
   the api tests against any server that has the handler (the memory server
-  here, the emulator in festenao_dartff); `FormTestCatalog` writes forms as
+  here, the emulator in festenao_dartff; `sheet: true` with a
+  `FormSheetServiceMemory` in the context adds the sheet tests);
+  `FormTestCatalog` writes forms as
   the device of an editor does, `newFormTestForm()` and
   `newFormTestCarAnswers()` are the fixtures.
 
