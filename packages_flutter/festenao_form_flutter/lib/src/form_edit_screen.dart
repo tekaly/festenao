@@ -47,12 +47,18 @@ class FormEditScreen extends StatefulWidget {
   /// opens on its settings (its name).
   final int initialTab;
 
+  /// Called once the form [formId] was saved (a new form: its new id), to
+  /// leave the editor; it is popped with the id when null. An app that
+  /// routes the editor (its own url) goes to the read view of the form.
+  final void Function(BuildContext context, String formId)? onSaved;
+
   /// The editor of the form [formId] of [catalog].
   const FormEditScreen({
     super.key,
     required this.catalog,
     this.formId,
     this.initialTab = 0,
+    this.onSaved,
   });
 
   @override
@@ -186,7 +192,12 @@ class _FormEditScreenState extends State<FormEditScreen>
       }
       _initial = _snapshot();
       if (mounted) {
-        Navigator.pop(context, id);
+        var onSaved = widget.onSaved;
+        if (onSaved != null) {
+          onSaved(context, id);
+        } else {
+          Navigator.pop(context, id);
+        }
       }
     } finally {
       if (mounted) {

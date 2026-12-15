@@ -42,6 +42,12 @@ synced project database) and, for the answers, a `FormApiClient`.
   open `FormEditScreen` (`showFormEditor(context, catalog:, formId:,
   initialTab:)` pushes it and returns the id once saved). A new form opens
   its editor on the settings, then its read view.
+* **An app routing the editor** (its own urls, FormSpot's `/new-form`,
+  `/form/<id>/edit?tab=settings`): `FormsScreen(onCreate:, onEdit:)`,
+  `FormScreen(onEdit: (context, tab) => ...)` (0 the questions, 1 the
+  settings) and `FormEditScreen(onSaved: (context, formId) => ...)`
+  replace the push and the pop; null, the screens push as above. The
+  question editor and the preview stay pushed (a part of the edit).
 * The editor works on a copy: *Save* writes the whole definition at once
   (`FormCatalogSdb.setFormDefinition`, one new version when something
   changed), leaving with changes asks first. An open form is not saved

@@ -30,6 +30,14 @@ class FormsScreen extends StatefulWidget {
   /// none when null.
   final List<Widget>? actions;
 
+  /// Opens the editor of a new form (an app's route); when null the editor
+  /// is pushed ([showFormEditor]), then the form saved opened ([onOpen]).
+  final void Function(BuildContext context)? onCreate;
+
+  /// Opens the editor of the form `formId` (an app's route); pushed
+  /// ([showFormEditor]) when null.
+  final void Function(BuildContext context, String formId)? onEdit;
+
   /// The forms of [catalog].
   const FormsScreen({
     super.key,
@@ -38,6 +46,8 @@ class FormsScreen extends StatefulWidget {
     this.leading,
     this.title,
     this.actions,
+    this.onCreate,
+    this.onEdit,
   });
 
   @override
@@ -65,9 +75,23 @@ class _FormsScreenState extends State<FormsScreen> {
   }
 
   Future<void> _create() async {
+    var onCreate = widget.onCreate;
+    if (onCreate != null) {
+      onCreate(context);
+      return;
+    }
     var id = await showFormEditor(context, catalog: widget.catalog);
     if (id != null && mounted) {
       widget.onOpen(context, id);
+    }
+  }
+
+  void _edit(String formId) {
+    var onEdit = widget.onEdit;
+    if (onEdit != null) {
+      onEdit(context, formId);
+    } else {
+      showFormEditor(context, catalog: widget.catalog, formId: formId);
     }
   }
 
@@ -125,11 +149,7 @@ class _FormsScreenState extends State<FormsScreen> {
                           key: ValueKey('form_row_edit_${form.id}'),
                           tooltip: strings.edit,
                           icon: const Icon(Icons.edit_outlined),
-                          onPressed: () => showFormEditor(
-                            context,
-                            catalog: widget.catalog,
-                            formId: form.id,
-                          ),
+                          onPressed: () => _edit(form.id),
                         ),
                         onTap: () => widget.onOpen(context, form.id),
                       ),

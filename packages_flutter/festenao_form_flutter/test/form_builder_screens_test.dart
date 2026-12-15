@@ -143,6 +143,71 @@ void main() {
     await _closeCatalog(tester, catalog);
   });
 
+  testWidgets('routed by the app: create, edit, saved', (tester) async {
+    tester.view.physicalSize = const Size(1000, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var catalog = await _openCatalog(tester, 'routed.db');
+    late String formId;
+    await tester.runAsync(
+      () async =>
+          formId = (await catalog.addForm(SdbForm()..name.v = 'Rides')).id,
+    );
+    var calls = <String>[];
+    await tester.pumpWidget(
+      _app(
+        FormsScreen(
+          catalog: catalog,
+          onOpen: (context, id) => calls.add('open $id'),
+          onCreate: (context) => calls.add('create'),
+          onEdit: (context, id) => calls.add('edit $id'),
+        ),
+      ),
+    );
+    await _pumpUntil(tester, find.text('Rides'));
+    await tester.tap(find.byKey(const ValueKey('form_create')));
+    await tester.tap(find.byKey(ValueKey('form_row_edit_$formId')));
+    await tester.pumpAndSettle();
+    // Nothing pushed: the app routes.
+    expect(find.byKey(const ValueKey('form_save')), findsNothing);
+    expect(calls, ['create', 'edit $formId']);
+
+    calls.clear();
+    await tester.pumpWidget(
+      _app(
+        FormScreen(
+          catalog: catalog,
+          formId: formId,
+          onEdit: (context, tab) => calls.add('edit tab $tab'),
+        ),
+      ),
+    );
+    await _pumpUntil(tester, find.byKey(const ValueKey('form_edit')));
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('form_edit')));
+    await tester.pumpAndSettle();
+    expect(calls, ['edit tab 1']);
+
+    calls.clear();
+    await tester.pumpWidget(
+      _app(
+        FormEditScreen(
+          catalog: catalog,
+          formId: formId,
+          onSaved: (context, id) => calls.add('saved $id'),
+        ),
+      ),
+    );
+    await _pumpUntil(tester, find.byKey(const ValueKey('form_save')));
+    await tester.tap(find.byKey(const ValueKey('form_save')));
+    await _settle(tester);
+    expect(calls, ['saved $formId']);
+    // Still there: the app leaves it.
+    expect(find.byKey(const ValueKey('form_save')), findsOneWidget);
+    await _closeCatalog(tester, catalog);
+  });
+
   testWidgets('read first: open it, then edit a question, a new version', (
     tester,
   ) async {

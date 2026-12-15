@@ -114,6 +114,10 @@ class FormScreen extends StatefulWidget {
   /// serves the forms of the app).
   final Uri? publicUri;
 
+  /// Opens the editor of the form on the tab `tab` (0 the questions, 1 the
+  /// settings; an app's route); pushed ([showFormEditor]) when null.
+  final void Function(BuildContext context, int tab)? onEdit;
+
   /// The read view of the form [formId] of [catalog].
   const FormScreen({
     super.key,
@@ -123,6 +127,7 @@ class FormScreen extends StatefulWidget {
     this.leading,
     this.onDeleted,
     this.publicUri,
+    this.onEdit,
   });
 
   @override
@@ -161,12 +166,21 @@ class _FormScreenState extends State<FormScreen>
     super.dispose();
   }
 
-  Future<void> _edit() => showFormEditor(
-    context,
-    catalog: widget.catalog,
-    formId: widget.formId,
-    initialTab: _tabs.index,
-  );
+  Future<void> _edit() async {
+    // The answers tab has no editor: the questions.
+    var tab = _tabs.index.clamp(0, 1);
+    var onEdit = widget.onEdit;
+    if (onEdit != null) {
+      onEdit(context, tab);
+      return;
+    }
+    await showFormEditor(
+      context,
+      catalog: widget.catalog,
+      formId: widget.formId,
+      initialTab: tab,
+    );
+  }
 
   Future<void> _setStatus(String status) => widget.catalog.updateForm(
     widget.formId,
