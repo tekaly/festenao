@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:festenao_common/admin/festenao_apps_admin.dart'
+    show FestenaoAppsAdmin, FestenaoUserAccessGrant;
 import 'package:festenao_common/firebase/festenao_service_account_io.dart';
 import 'package:festenao_common/firebase/firestore_database.dart';
 import 'package:festenao_support/festenao_firebase_admin_sdk.dart';
@@ -242,7 +244,8 @@ class FestenaoFbAppProject {
     );
   }
 
-  // --- App level: app/<appId>/user_access/<userId> --------------------------
+  // --- App level: the app entity access (access/app/entity_id/<appId>) and
+  // the legacy app/<appId>/user_access/<userId> ----------------------------
 
   /// The apps of the firebase project, i.e. the existing documents of the
   /// `app` collection.
@@ -315,7 +318,44 @@ class FestenaoFbAppProject {
         userAccess,
       );
 
-  /// Makes [userId] an admin of the app.
+  /// The apps of [firestore] and their entity access.
+  Future<FestenaoAppsAdmin> get _appsAdmin async =>
+      FestenaoAppsAdmin(firestore: await firestore);
+
+  /// The app entity access of [userId]
+  /// (`access/app/entity_id/<appId>/user_access/<userId>`): what the servers
+  /// check (`FestenaoUserPlanHandler.isAppAdmin`, the `appAdmin` of the user
+  /// plan, the app status) and the apps read; not the legacy
+  /// `app/<appId>/user_access/<userId>` of [getAppUserAccess]; with the
+  /// informative name and email of the grant.
+  Future<TkCmsEditedFsUserAccess> getAppEntityUserAccess(String userId) async {
+    var appsAdmin = await _appsAdmin;
+    return appsAdmin.appAccess
+        .fsEntityUserAccessRef(requireAppId, userId)
+        .cast<TkCmsEditedFsUserAccess>()
+        .get(appsAdmin.firestore);
+  }
+
+  /// Sets the app entity access of [userId] to [grant] (removed when null),
+  /// on both sides.
+  Future<void> _setAppEntityGrant(
+    String userId,
+    FestenaoUserAccessGrant? grant, {
+    String? name,
+  }) async {
+    var appsAdmin = await _appsAdmin;
+    await appsAdmin.setUserAccess(
+      appsAdmin.appAccess,
+      requireAppId,
+      userId,
+      grant: grant,
+      name: name,
+    );
+  }
+
+  /// Makes [userId] an admin of the app: the app entity access the servers
+  /// and the apps check ([getAppEntityUserAccess]), and the legacy app wide
+  /// access ([getAppUserAccess], read by the tkcms access sign in).
   ///
   /// [name] is informative, for whoever reads the document later — the email
   /// of the user, typically.
@@ -327,9 +367,11 @@ class FestenaoFbAppProject {
       userAccess.name.v = name;
     }
     await setAppUserAccess(userId, userAccess);
+    await _setAppEntityGrant(userId, FestenaoUserAccessGrant.admin, name: name);
   }
 
-  /// Makes [userId] a super admin of the app.
+  /// Makes [userId] a super admin of the app, both accesses as
+  /// [grantAppAdmin].
   Future<void> grantAppSuperAdmin(String userId, {String? name}) async {
     var userAccess = FsUserAccess()
       ..admin.v = true
@@ -338,11 +380,20 @@ class FestenaoFbAppProject {
       userAccess.name.v = name;
     }
     await setAppUserAccess(userId, userAccess);
+    await _setAppEntityGrant(
+      userId,
+      FestenaoUserAccessGrant.superAdmin,
+      name: name,
+    );
   }
 
-  /// Removes the app wide access of [userId].
-  Future<void> revokeAppAccess(String userId) async => (await firestore)
-      .refDelete(fsAppUserAccessCollection(requireAppId).doc(userId));
+  /// Removes the app access of [userId], both of them.
+  Future<void> revokeAppAccess(String userId) async {
+    await (await firestore).refDelete(
+      fsAppUserAccessCollection(requireAppId).doc(userId),
+    );
+    await _setAppEntityGrant(userId, null);
+  }
 
   // --- App project level: app/<appId>/project/<projectId> -------------------
 

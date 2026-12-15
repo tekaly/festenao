@@ -68,14 +68,17 @@ app: nothing here is subject to the rules.
   `findUserByEmail(email)`, `findUser(userId)`,
   `createUserWithEmailAndPassword(email:, password:, displayName:)`. They need
   a `FirebaseAuthAdmin`, i.e. the admin sdk; anything else throws.
-* App level (`app/<appId>/user_access/<userId>`, the legacy app access):
-  `getAppUserAccess`, `appUserAccessList`, `setAppUserAccess`,
-  `grantAppAdmin(userId, name:)`, `grantAppSuperAdmin`, `revokeAppAccess`.
-  `name` is informative, for whoever reads the document later — the email.
-  The server checks an app admin on the tkcms entity access instead
-  (`access/app/entity_id/<appId>/user_access/<userId>`): grant that one with
-  `FestenaoAppsAdmin.setUserAccess(admin.appAccess, ...)` of
-  `festenao_common/admin/festenao_apps_admin.dart`.
+* App level: two documents. The servers (`FestenaoUserPlanHandler.isAppAdmin`,
+  the user plan's `appAdmin`, the app status, the form reports) check the
+  tkcms app entity access (`access/app/entity_id/<appId>/user_access/<userId>`,
+  `getAppEntityUserAccess`); the tkcms access sign in reads the legacy
+  `app/<appId>/user_access/<userId>` (`getAppUserAccess`,
+  `appUserAccessList`, `setAppUserAccess`). `grantAppAdmin(userId, name:)`,
+  `grantAppSuperAdmin` and `revokeAppAccess` write both (the entity side
+  through `FestenaoAppsAdmin.setUserAccess`, both sides of it); before
+  2026-12-15 they wrote the legacy one only, and an admin granted then was
+  not an admin for a server (FormSpot's reports). `name` is informative, for
+  whoever reads the document later — the email.
 * `apps()` lists the documents of the `app` collection; `appDocuments()` lists
   every id, the documents that do not exist included — firestore keeps an id
   alive as soon as something hangs below it, so `app/<appId>` routinely has

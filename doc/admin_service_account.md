@@ -225,6 +225,9 @@ await admin.setUserAccess(
 );
 ```
 
-`app/<appId>/user_access/<userId>` is the legacy app access (the
-`grantAppAdmin` of `FestenaoFbAppProject`, `FestenaoAppUserAccessScreen`);
-the app screen still links it, under *Legacy app access*.
+`app/<appId>/user_access/<userId>` is the legacy app access
+(`FestenaoAppUserAccessScreen`, read by the tkcms access sign in); the app
+screen still links it, under *Legacy app access*. The `grantAppAdmin`,
+`grantAppSuperAdmin` and `revokeAppAccess` of `FestenaoFbAppProject`
+(festenao_support) write both, the entity access above and the legacy one
+(before 2026-12-15, the legacy one only: a server did not see the admin).

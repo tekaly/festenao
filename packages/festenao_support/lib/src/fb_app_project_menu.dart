@@ -214,8 +214,14 @@ void menuFestenaoFbAppProjectContent({
     });
 
     item('show user access', () async {
+      var entityAccess = await appProject.getAppEntityUserAccess(state.userId);
+      write(
+        'app entity access (checked by the servers): '
+        '${entityAccess.exists ? 'admin: ${entityAccess.admin.v}, '
+                  'write: ${entityAccess.write.v}, role: ${entityAccess.role.v}' : 'none'}',
+      );
       var access = await appProject.getAppUserAccess(state.userId);
-      write(_appAccessText(access));
+      write('legacy app access: ${_appAccessText(access)}');
     });
 
     item('set user as app admin', () async {
