@@ -1,0 +1,36 @@
+name: festenao_data_transfer_flutter
+description: >-
+  Drop and clipboard of festenao_data_transfer in Flutter: a drop target
+  widget (desktop_drop: Linux, macOS, Windows, the web) and the clipboard of
+  the system (pasteboard: an image copied, files copied in a file manager,
+  text; Ctrl+V and Cmd+V outside the text fields), a file picker
+  (file_selector).
+version: 0.1.0
+publish_to: none
+
+resolution: workspace
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.35.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cross_file: ">=0.3.4"
+  desktop_drop: ">=0.8.0"
+  file_selector: ">=1.0.0"
+  pasteboard: ">=0.6.2"
+  festenao_data_transfer:
+    git:
+      url: https://github.com/tekaly/festenao
+      path: packages/festenao_data_transfer
+    version: ">=0.1.0"
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  material_ui: ">=1.8.0"
+  tekartik_lints_flutter:
+    git:
+      url: https://github.com/tekartik/common_flutter.dart
+      path: packages/lints_flutter

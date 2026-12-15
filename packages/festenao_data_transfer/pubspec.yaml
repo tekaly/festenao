@@ -1,0 +1,20 @@
+name: festenao_data_transfer
+description: >-
+  What a drop, a paste or a file picker gives (files, folders, an image,
+  text, links), and the clipboard, a drop zone and a file picker as
+  interfaces, in pure Dart (no Flutter, no jaspr, no dart:io, no dart:html):
+  the Flutter and web versions implement them.
+version: 0.1.0
+publish_to: none
+
+resolution: workspace
+environment:
+  sdk: ^3.12.0
+
+dev_dependencies:
+  test: ">=1.31.0"
+  tekartik_lints:
+    git:
+      url: https://github.com/tekartik/common.dart
+      path: packages/lints
+    version: '>=0.1.0'

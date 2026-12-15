@@ -7,6 +7,8 @@ workspace:
   - packages/festenao_common
   - packages/festenao_common/example/demo
   - packages/festenao_dartff
+  - packages/festenao_data_transfer
+  - packages/festenao_data_transfer_web
   - packages/festenao_firebase
   - packages/festenao_form
   - packages/festenao_form_common
@@ -28,6 +30,7 @@ workspace:
   - packages_flutter/festenao_markdown
   - packages_flutter/festenao_cms_flutter
   - packages_flutter/festenao_common_flutter
+  - packages_flutter/festenao_data_transfer_flutter
   - packages_flutter/festenao_youtube_player
   - packages_flutter/festenao_youtube_player/example/fyp_example
   - packages_flutter/festenao_lyrics_player

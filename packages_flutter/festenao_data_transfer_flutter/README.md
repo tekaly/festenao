@@ -1,0 +1,14 @@
+# festenao_data_transfer_flutter
+
+The Flutter versions of the interfaces of
+[festenao_data_transfer](../../packages/festenao_data_transfer):
+
+* `DataTransferDropTarget`: files, folders and links dropped
+  (desktop_drop);
+* `DataTransferClipboardFlutter`: the clipboard of the system (pasteboard:
+  an image copied, files copied in a file manager, text), Ctrl+V and Cmd+V
+  outside the text fields;
+* `DataTransferFilePickerFlutter`: file_selector's dialog;
+* `DataTransferXFile`: a cross_file `XFile`, dropped folders listed.
+
+How to use it: [skills/festenao-data-transfer-flutter/SKILL.md](skills/festenao-data-transfer-flutter/SKILL.md).

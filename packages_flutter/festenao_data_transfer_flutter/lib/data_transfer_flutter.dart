@@ -1,0 +1,18 @@
+/// Drop and clipboard of festenao_data_transfer in Flutter: a drop target
+/// widget (desktop_drop), the clipboard of the system (pasteboard) and a
+/// file picker (file_selector).
+library;
+
+export 'src/clipboard_flutter.dart'
+    show
+        DataTransferClipboardFlutter,
+        DataTransferClipboardReaders,
+        dataTransferFocusInTextField;
+export 'src/data_transfer_xfile.dart'
+    show DataTransferXFile, dataTransferContentFromDrop;
+export 'src/drop_target.dart' show DataTransferDropTarget;
+export 'src/file_picker_flutter.dart'
+    show
+        DataTransferFilePickerFlutter,
+        DataTransferOpenFile,
+        DataTransferOpenFiles;
