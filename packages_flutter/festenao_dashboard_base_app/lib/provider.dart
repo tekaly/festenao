@@ -21,6 +21,7 @@ export 'src/provider/fs_providers.dart';
 export 'src/provider/project_access_providers.dart';
 export 'src/provider/project_create.dart';
 export 'src/provider/project_modules_providers.dart';
+export 'src/provider/project_picture_providers.dart';
 export 'src/provider/project_slug_providers.dart';
 export 'src/provider/quizz_providers.dart';
 export 'src/provider/route_scope_providers.dart';

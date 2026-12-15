@@ -35,8 +35,19 @@ class SdbUserProject extends ScvStringRecordBase with TkCmsCvUserAccessMixin {
   /// [FsProject.modules]).
   final modules = CvListField<String>('modules');
 
+  /// The picture of the project, none when null (copy of
+  /// [FsProject.picture]).
+  final picture = CvField<String>('picture');
+
   @override
-  CvFields get fields => [name, userId, uid, modules, ...userAccessMixinfields];
+  CvFields get fields => [
+    name,
+    userId,
+    uid,
+    modules,
+    picture,
+    ...userAccessMixinfields,
+  ];
 
   /// True if the user has write access.
   bool get isWrite => TkCmsCvUserAccessCommonExt(this).isWrite;
@@ -67,6 +78,7 @@ extension SdbUserProjectUtils on SdbUserProject {
   }) {
     name.v = fsProject.name.v;
     modules.v = fsProject.modules.v;
+    picture.v = fsProject.picture.v;
     uid.v = projectId ?? fsProject.id;
     this.userId.setValue(userId);
     if (projectAccess != null) {
@@ -78,6 +90,7 @@ extension SdbUserProjectUtils on SdbUserProject {
   bool needUpdate(SdbUserProject project) {
     return name.v != project.name.v ||
         !festenaoProjectModulesEquals(modules.v, project.modules.v) ||
+        picture.v != project.picture.v ||
         uid.v != project.uid.v ||
         userId.v != project.userId.v ||
         admin.v != project.admin.v ||

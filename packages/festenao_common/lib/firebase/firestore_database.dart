@@ -41,8 +41,13 @@ class FsProject extends TkCmsFsProject {
   /// module when null; see `FestenaoFirestoreDatabaseModulesExt`.
   final modules = CvListField<String>('modules');
 
+  /// The picture of the project, shown with its name: the id of a picture
+  /// of the app's own catalog (an app without one ignores it), none when
+  /// null; see `FestenaoFirestoreDatabasePictureExt`.
+  final picture = CvField<String>('picture');
+
   @override
-  CvFields get fields => [...super.fields, slug, slugs, modules];
+  CvFields get fields => [...super.fields, slug, slugs, modules, picture];
 }
 
 /// User private entity database.

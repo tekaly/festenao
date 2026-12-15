@@ -193,7 +193,8 @@ class UserProjectsSdbSynchronizer with AutoDisposeMixin {
               !festenaoProjectModulesEquals(
                 dbProject.modules.v,
                 fsProject.modules.v,
-              );
+              ) ||
+              dbProject.picture.v != fsProject.picture.v;
           var rightsDifferent = !TkCmsCvUserAccessCommon.equals(
             fsUserAccess,
             dbProject,
@@ -219,6 +220,7 @@ class UserProjectsSdbSynchronizer with AutoDisposeMixin {
             ..userId.v = userId
             ..name.v = fsProject.name.v
             ..modules.v = fsProject.modules.v
+            ..picture.v = fsProject.picture.v
             ..copyFrom(fsUserAccess);
           if (dbProject != null) {
             await dbProjectStore.record(dbProject.id).put(txn, newDbProject);
