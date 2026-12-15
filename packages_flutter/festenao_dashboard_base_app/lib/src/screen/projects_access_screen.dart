@@ -72,6 +72,14 @@ class DashboardProjectsAccessScreen extends ConsumerWidget {
 final dashboardNewProjectActionProvider =
     Provider<Future<void> Function(BuildContext context)?>((ref) => null);
 
+/// Whether [DashboardProjectsAccessScreen] shows its *New project* button to
+/// a signed in user: always by default; an app keeping creation to a right
+/// overrides it ([dashboardCanCreateProjectsProvider]).
+final dashboardNewProjectShownProvider = Provider.autoDispose<bool>(
+  (ref) => true,
+  name: 'dashboardNewProjectShown',
+);
+
 /// The role of the signed in user on [project].
 AdminAccessRole dashboardProjectRole(SdbUserProject project) =>
     AdminAccessRole.ofFlags(
@@ -100,7 +108,7 @@ class _ProjectList extends ConsumerWidget {
         FkHeader(
           subtitle: intl.projectsSubtitle,
           actions: [
-            if (signedIn)
+            if (signedIn && ref.watch(dashboardNewProjectShownProvider))
               FilledButton.icon(
                 onPressed: () async {
                   var newProject = ref.read(dashboardNewProjectActionProvider);

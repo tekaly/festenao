@@ -787,6 +787,29 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get appUsersCreators => 'Création';
+
+  @override
+  String get appUsersCreatorsInformation =>
+      'Autorisés à créer des projets, dans leur limite de création ; les admins le sont toujours.';
+
+  @override
+  String get appUsersCreator => 'Création';
+
+  @override
+  String get appUsersCreateWithdraw => 'Retirer la création';
+
+  @override
+  String appUsersCreateWithdrawConfirm(String name) {
+    return 'Retirer la création à $name ? Ses projets restent les siens.';
+  }
+
+  @override
+  String appUsersCreateGranted(String name) {
+    return '$name peut créer des projets maintenant';
+  }
+
+  @override
   String get verifiedEmailRequiredTitle => 'Vérifiez votre adresse e-mail';
 
   @override

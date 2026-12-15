@@ -1,4 +1,5 @@
 import 'package:festenao_admin_base_app/l10n/app_intl.dart';
+import 'package:festenao_common/create_rights.dart';
 import 'package:festenao_common/festenao_api.dart';
 import 'package:festenao_common/publish_rights.dart';
 import 'package:festenao_common/server/festeano_server_entity_handler.dart';
@@ -19,6 +20,7 @@ void main() {
   late String ownerId;
   late String addedUserId;
   late String publisherId;
+  late String creatorId;
   const addedEmail = 'added.admin@festenao-test.local';
   const invitedEmail = 'invited.admin@festenao-test.local';
 
@@ -52,6 +54,11 @@ void main() {
       context,
       email: 'publisher@festenao-test.local',
       displayName: 'Pia Publisher',
+    );
+    creatorId = await festenaoLocalAuthCreateUser(
+      context,
+      email: 'creator@festenao-test.local',
+      displayName: 'Cleo Creator',
     );
   });
   tearDownAll(() async {
@@ -210,5 +217,82 @@ void main() {
     await settle(tester);
     expect(await accessOf(tester, publisherId), isNull);
     expect(find.byKey(ValueKey('app_publisher_$publisherId')), findsNothing);
+  });
+  testWidgets('creators, any role kept when withdrawn', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: festenaoAdminAppAllLocalizationsDelegates,
+        supportedLocales: festenaoAdminAppSupportedLocales,
+        home: DashboardAppAdminsScreen(
+          apiService: context.apiService,
+          appEntityAccess: appDb,
+          appId: app,
+          firestore: firestore,
+          userId: ownerId,
+          publishers: true,
+          creators: true,
+        ),
+      ),
+    );
+    await settle(tester);
+    var intl = festenaoAdminAppIntl(
+      tester.element(find.byType(DashboardAppAdminsScreen)),
+    );
+    expect(find.text(intl.appUsersCreators), findsOneWidget);
+    expect(find.byKey(const ValueKey('app_creators')), findsOneWidget);
+
+    // Given the create right, by its id.
+    await tester.tap(find.text(intl.appAdminsAdd));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), creatorId);
+    await tester.tap(find.text(intl.appUsersCreator).last);
+    await tester.pump();
+    await tester.tap(find.text(intl.projectEmailAddNow));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(TextButton, intl.entityAccessGive));
+    await settle(tester);
+    var access = await accessOf(tester, creatorId);
+    expect(access!.isAdmin, isFalse);
+    expect(access.isRead, isTrue);
+    expect(access.canCreateEntities, isTrue);
+    expect(access.canPublish, isFalse);
+    expect(find.byKey(ValueKey('app_creator_$creatorId')), findsOneWidget);
+
+    // A publisher too: listed in both sections.
+    await tester.runAsync(() async {
+      var ref = appDb
+          .fsEntityUserAccessRef(app, creatorId)
+          .cast<TkCmsEditedFsUserAccess>();
+      var current = await ref.get(firestore);
+      await ref.set(
+        firestore,
+        current..role.v = '$festenaoCreateRole,$festenaoPublishRole',
+      );
+    });
+    await tester.tap(find.byIcon(Icons.refresh));
+    await settle(tester);
+    expect(find.byKey(ValueKey('app_creator_$creatorId')), findsOneWidget);
+    expect(find.byKey(ValueKey('app_publisher_$creatorId')), findsOneWidget);
+
+    // Creating withdrawn: still a publisher.
+    await tester.tap(find.byKey(ValueKey('app_creator_menu_$creatorId')));
+    await settle(tester);
+    await tester.tap(find.text(intl.appUsersCreateWithdraw).last);
+    await settle(tester);
+    expect(
+      find.text(intl.appUsersCreateWithdrawConfirm('Cleo Creator')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.widgetWithText(TextButton, intl.appUsersCreateWithdraw),
+    );
+    await settle(tester);
+    access = await accessOf(tester, creatorId);
+    expect(access!.canCreateEntities, isFalse);
+    expect(access.canPublish, isTrue);
+    expect(find.byKey(ValueKey('app_creator_$creatorId')), findsNothing);
+    expect(find.byKey(ValueKey('app_publisher_$creatorId')), findsOneWidget);
   });
 }

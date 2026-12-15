@@ -780,6 +780,29 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get appUsersCreators => 'Creators';
+
+  @override
+  String get appUsersCreatorsInformation =>
+      'Allowed to create projects, within their create limit; the admins always are.';
+
+  @override
+  String get appUsersCreator => 'Creator';
+
+  @override
+  String get appUsersCreateWithdraw => 'Withdraw creating';
+
+  @override
+  String appUsersCreateWithdrawConfirm(String name) {
+    return 'Withdraw creating from $name? Their projects stay theirs.';
+  }
+
+  @override
+  String appUsersCreateGranted(String name) {
+    return '$name may create projects now';
+  }
+
+  @override
   String get verifiedEmailRequiredTitle => 'Verify your email';
 
   @override

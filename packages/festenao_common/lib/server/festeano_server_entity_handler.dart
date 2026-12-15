@@ -1,5 +1,6 @@
 import 'package:festenao_common/api/festenao_api_fs_entity.dart';
 import 'package:festenao_common/api/festenao_api_user_plan.dart';
+import 'package:festenao_common/create_rights.dart';
 import 'package:festenao_common/festenao_firestore.dart';
 import 'package:festenao_common/server/festenao_email_invite_mailer.dart';
 import 'package:tekartik_common_utils/common_utils_import.dart';
@@ -41,7 +42,15 @@ class FestenaoEntityHandlerOptions {
     this.joinCheck,
     this.createLimit,
     this.requireVerifiedEmail = false,
+    this.createRightRequired = false,
   });
+
+  /// Whether creating an entity through the api needs the create right of
+  /// the app ([festenaoCreateRole]): the app admins and the holders of the
+  /// app role, `permission-denied` [festenaoCreateRightRequiredMessage]
+  /// for anyone else. False by default: any signed in user creates (within
+  /// [createLimit]). Needs the app id of the handler.
+  final bool createRightRequired;
 
   /// Whether creating an entity, joining one or accepting any invite needs a
   /// verified email (the account email confirmed, or a Google account):
@@ -172,6 +181,8 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
         'Creates the $type entityId (a new id when not set) from data (its '
         'fields), the signed in user its admin; answers its id, data and '
         'path.'
+        '${options.createRightRequired ? ' Needs the create right of the app '
+                  '(an app admin, or the app role $festenaoCreateRole).' : ''}'
         '${hasCreateLimit ? ' Refused past the create limit of the user.' : ''}',
         access: createAccess,
         newQuery: FsCmsEntityCreateApiQuery<T>.new,
@@ -460,6 +471,9 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
         ..fromMap(apiRequest.data.v!);
       var userId = _requireUserId(apiRequest);
       await _requireVerifiedEmailIfRequired(userId);
+      if (options.createRightRequired) {
+        await _requireCreateRight(userId);
+      }
       var entityId = _optionalId(query.entityId);
       if (entityId != null) {
         await _requireNewEntityId(entityId);
@@ -948,6 +962,23 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
         .fsEntityUserAccessRef(appId, userId)
         .get(firestore);
     return access.exists && access.isAdmin;
+  }
+
+  /// [userId] holds the create right of the app ([festenaoCreateRole]): an
+  /// app admin or a holder of the role, `permission-denied`
+  /// [festenaoCreateRightRequiredMessage] otherwise.
+  Future<void> _requireCreateRight(String userId) async {
+    var appId = _appId ?? (throw StateError('A create right needs an app id'));
+    var access = await _appEntityAccess
+        .fsEntityUserAccessRef(appId, userId)
+        .get(firestore);
+    if (!(access.exists && access.canCreateEntities)) {
+      throw (ApiError()
+            ..code.v = HttpsErrorCode.permissionDenied
+            ..message.v = festenaoCreateRightRequiredMessage
+            ..noRetry.v = true)
+          .exception();
+    }
   }
 
   /// True when [userId] is a super admin of the app entity of this server

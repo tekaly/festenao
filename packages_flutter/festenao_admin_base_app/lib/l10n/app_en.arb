@@ -1089,6 +1089,40 @@
       }
     }
   },
+  "appUsersCreators": "Creators",
+  "@appUsersCreators": {
+    "description": "Section of the app admins screen listing the users allowed to create projects"
+  },
+  "appUsersCreatorsInformation": "Allowed to create projects, within their create limit; the admins always are.",
+  "@appUsersCreatorsInformation": {
+    "description": "Information of the creators section"
+  },
+  "appUsersCreator": "Creator",
+  "@appUsersCreator": {
+    "description": "The grant allowing a user to create projects"
+  },
+  "appUsersCreateWithdraw": "Withdraw creating",
+  "@appUsersCreateWithdraw": {
+    "description": "Menu action withdrawing the create right"
+  },
+  "appUsersCreateWithdrawConfirm": "Withdraw creating from {name}? Their projects stay theirs.",
+  "@appUsersCreateWithdrawConfirm": {
+    "description": "Confirmation before withdrawing the create right",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "appUsersCreateGranted": "{name} may create projects now",
+  "@appUsersCreateGranted": {
+    "description": "Message once a user may create projects",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "verifiedEmailRequiredTitle": "Verify your email",
   "@verifiedEmailRequiredTitle": {
     "description": "Title of the dialog shown when the server needs a verified email (create, join, accept an invite)"

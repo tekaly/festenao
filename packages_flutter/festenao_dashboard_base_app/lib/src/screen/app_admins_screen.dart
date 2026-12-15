@@ -1,5 +1,6 @@
 import 'package:festenao_admin_base_app/l10n/app_intl.dart';
 import 'package:festenao_common/api/festenao_api_fs_entity_client.dart';
+import 'package:festenao_common/create_rights.dart';
 import 'package:festenao_common/publish_rights.dart';
 import 'package:festenao_theme/design.dart';
 import 'package:festenao_theme/kit.dart';
@@ -18,7 +19,9 @@ import 'package:tkcms_common/tkcms_firestore.dart';
 ///
 /// With [publishers], the users allowed to publish the sites of their
 /// projects too (the app [festenaoPublishRole], granted by a super admin;
-/// the admins always publish): listed, added, withdrawn.
+/// the admins always publish): listed, added, withdrawn. With [creators],
+/// the same for the users allowed to create projects (the app
+/// [festenaoCreateRole], granted by any admin; the admins always create).
 class DashboardAppAdminsScreen extends StatefulWidget {
   /// The api of the app (its server serves the app entity commands).
   final TkCmsApiServiceBaseV2 apiService;
@@ -43,6 +46,9 @@ class DashboardAppAdminsScreen extends StatefulWidget {
   /// publishes): said in the publishers section.
   final bool publishRightRequired;
 
+  /// True to manage the creators too ([festenaoCreateRole]).
+  final bool creators;
+
   /// The admins of [appId].
   const DashboardAppAdminsScreen({
     super.key,
@@ -53,6 +59,7 @@ class DashboardAppAdminsScreen extends StatefulWidget {
     required this.userId,
     this.publishers = false,
     this.publishRightRequired = true,
+    this.creators = false,
   });
 
   @override
@@ -60,8 +67,33 @@ class DashboardAppAdminsScreen extends StatefulWidget {
       _DashboardAppAdminsScreenState();
 }
 
-/// The access a user is given: admin, super admin, or publisher.
-enum _AdminGrant { admin, superAdmin, publisher }
+/// An app role the screen manages besides the admins, its section listing
+/// its holders that are not admins (an admin holds every right).
+enum _AppRole {
+  publisher(festenaoPublishRole, Icons.publish_outlined),
+  creator(festenaoCreateRole, Icons.add_circle_outline);
+
+  const _AppRole(this.role, this.icon);
+
+  /// The role in the app access (`role`, comma separated).
+  final String role;
+
+  /// The icon of a holder.
+  final IconData icon;
+}
+
+/// The access a user is given: admin, super admin, or an app role.
+enum _AdminGrant {
+  admin(null),
+  superAdmin(null),
+  publisher(_AppRole.publisher),
+  creator(_AppRole.creator);
+
+  const _AdminGrant(this.appRole);
+
+  /// The app role given, null for an admin.
+  final _AppRole? appRole;
+}
 
 /// The menu of an admin: a grant, or its removal (a popup menu never selects
 /// a null value: it means cancelled).
@@ -82,7 +114,7 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
     entityAccess: widget.appEntityAccess,
   );
   List<TkCmsEditedFsUserAccess>? _admins;
-  List<TkCmsEditedFsUserAccess>? _publishers;
+  Map<_AppRole, List<TkCmsEditedFsUserAccess>>? _holders;
   List<TkCmsCvEmailInvite>? _invites;
   Object? _error;
   var _busy = false;
@@ -115,11 +147,14 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
           }
           return label(a).compareTo(label(b));
         });
-      var publishers = [
-        ...list.where(
-          (access) => !access.isAdmin && access.hasRole(festenaoPublishRole),
-        ),
-      ]..sort((a, b) => label(a).compareTo(label(b)));
+      var holders = {
+        for (var appRole in _AppRole.values)
+          appRole: [
+            ...list.where(
+              (access) => !access.isAdmin && access.hasRole(appRole.role),
+            ),
+          ]..sort((a, b) => label(a).compareTo(label(b))),
+      };
       var invites = await _client.listEntityEmailInvites(
         entityId: widget.appId,
         status: tkCmsEmailInviteStatusPending,
@@ -127,7 +162,7 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
       if (mounted) {
         setState(() {
           _admins = admins;
-          _publishers = publishers;
+          _holders = holders;
           _invites = invites;
           _error = null;
         });
@@ -189,11 +224,12 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
       _AdminGrant.admin => intl.appAdminsAdmin,
       _AdminGrant.superAdmin => intl.appAdminsSuperAdmin,
       _AdminGrant.publisher => intl.appUsersPublisher,
+      _AdminGrant.creator => intl.appUsersCreator,
     };
   }
 
-  /// The access of [grant], the other roles of [current] kept (the publish
-  /// one too, but when removed: no access left).
+  /// The access of [grant], the other roles of [current] kept (the app
+  /// roles too, but when removed: no access left).
   TkCmsCvUserAccess _access(
     _AdminGrant? grant, {
     TkCmsCvUserAccessCommon? current,
@@ -212,9 +248,11 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
       case _AdminGrant.superAdmin:
         access.grantSuperAdminAccess();
       case _AdminGrant.publisher:
+      case _AdminGrant.creator:
         access.read.v = true;
-        if (!otherRoles.contains(festenaoPublishRole)) {
-          otherRoles.add(festenaoPublishRole);
+        var role = grant.appRole!.role;
+        if (!otherRoles.contains(role)) {
+          otherRoles.add(role);
         }
     }
     var roles = [...access.roles, ...otherRoles];
@@ -224,12 +262,15 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
     return access..fixAccess();
   }
 
-  /// [current] without the publish role: its other roles kept (a read
-  /// access), no access left otherwise.
-  TkCmsCvUserAccess _withoutPublish(TkCmsCvUserAccessCommon current) {
+  /// [current] without the role of [appRole]: its other roles kept (a
+  /// read access), no access left otherwise.
+  TkCmsCvUserAccess _withoutRole(
+    TkCmsCvUserAccessCommon current,
+    _AppRole appRole,
+  ) {
     var roles = [
       for (var role in current.roles)
-        if (role.isNotEmpty && role != festenaoPublishRole) role,
+        if (role.isNotEmpty && role != appRole.role) role,
     ];
     var access = TkCmsCvUserAccess();
     if (roles.isNotEmpty) {
@@ -243,9 +284,11 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
   /// The message once [label] was given [grant].
   String _granted(_AdminGrant grant, String label) {
     var intl = festenaoAdminAppIntl(context);
-    return grant == _AdminGrant.publisher
-        ? intl.appUsersPublishGranted(label)
-        : intl.appAdminsAdded(label);
+    return switch (grant) {
+      _AdminGrant.publisher => intl.appUsersPublishGranted(label),
+      _AdminGrant.creator => intl.appUsersCreateGranted(label),
+      _ => intl.appAdminsAdded(label),
+    };
   }
 
   Future<void> _add() async {
@@ -254,6 +297,7 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
       builder: (_) => _AddAdminDialog(
         superAdmin: _isSuperAdmin,
         publishers: widget.publishers,
+        creators: widget.creators,
       ),
     );
     if (asked == null || !mounted) {
@@ -416,33 +460,55 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
     );
   }
 
-  /// A publisher: made an admin, or its right withdrawn (its other roles
-  /// kept).
-  Widget _publisherTile(TkCmsEditedFsUserAccess access) {
+  /// The label of a holder of [appRole].
+  String _roleLabel(_AppRole appRole) {
+    var intl = festenaoAdminAppIntl(context);
+    return switch (appRole) {
+      _AppRole.publisher => intl.appUsersPublisher,
+      _AppRole.creator => intl.appUsersCreator,
+    };
+  }
+
+  /// The menu action withdrawing [appRole].
+  String _roleWithdraw(_AppRole appRole) {
+    var intl = festenaoAdminAppIntl(context);
+    return switch (appRole) {
+      _AppRole.publisher => intl.appUsersPublishWithdraw,
+      _AppRole.creator => intl.appUsersCreateWithdraw,
+    };
+  }
+
+  /// A holder of [appRole]: made an admin, or the role withdrawn (its other
+  /// roles kept). Keyed `app_<role>_<userId>` (`app_publisher_...`).
+  Widget _roleTile(TkCmsEditedFsUserAccess access, _AppRole appRole) {
     var intl = festenaoAdminAppIntl(context);
     var isMe = access.id == widget.userId;
     var label = access.name.v ?? access.email.v ?? access.id;
     return ListTile(
-      key: ValueKey('app_publisher_${access.id}'),
-      leading: const Icon(Icons.publish_outlined),
+      key: ValueKey('app_${appRole.name}_${access.id}'),
+      leading: Icon(appRole.icon),
       title: Text(isMe ? '$label (${intl.appAdminsYou})' : label),
       subtitle: Text(
         [
           if (access.email.v case var email? when email != label) email,
-          intl.appUsersPublisher,
+          _roleLabel(appRole),
         ].join(' · '),
       ),
       trailing: isMe || _busy
           ? null
           : PopupMenuButton<_AdminMenu>(
-              key: ValueKey('app_publisher_menu_${access.id}'),
+              key: ValueKey('app_${appRole.name}_menu_${access.id}'),
               onSelected: (menu) async {
                 var withdraw = menu == _AdminMenu.remove;
                 if (withdraw &&
-                    !await _confirm(
-                      intl.appUsersPublishWithdrawConfirm(label),
-                      intl.appUsersPublishWithdraw,
-                    )) {
+                    !await _confirm(switch (appRole) {
+                      _AppRole.publisher => intl.appUsersPublishWithdrawConfirm(
+                        label,
+                      ),
+                      _AppRole.creator => intl.appUsersCreateWithdrawConfirm(
+                        label,
+                      ),
+                    }, _roleWithdraw(appRole))) {
                   return;
                 }
                 await _run(() async {
@@ -450,7 +516,7 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
                     entityId: widget.appId,
                     userId: access.id,
                     userAccess: withdraw
-                        ? _withoutPublish(access)
+                        ? _withoutRole(access, appRole)
                         : _access(_AdminGrant.admin, current: access),
                   );
                   return null;
@@ -463,7 +529,7 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
                 ),
                 PopupMenuItem(
                   value: _AdminMenu.remove,
-                  child: Text(intl.appUsersPublishWithdraw),
+                  child: Text(_roleWithdraw(appRole)),
                 ),
               ],
             ),
@@ -481,7 +547,10 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
             ? intl.appAdminsSuperAdmin
             : invite.isAdmin
             ? intl.appAdminsAdmin
-            : intl.appUsersPublisher,
+            : [
+                if (invite.hasRole(festenaoPublishRole)) intl.appUsersPublisher,
+                if (invite.hasRole(festenaoCreateRole)) intl.appUsersCreator,
+              ].join(' · '),
       ),
       trailing: IconButton(
         tooltip: intl.projectEmailInviteRevoke,
@@ -506,20 +575,32 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
     );
   }
 
-  /// The publishers section ([DashboardAppAdminsScreen.publishers]).
-  List<Widget> _buildPublishers(List<TkCmsEditedFsUserAccess> publishers) {
+  /// The section of [appRole] ([DashboardAppAdminsScreen.publishers],
+  /// [DashboardAppAdminsScreen.creators]): its [holders].
+  List<Widget> _buildRoleSection(
+    _AppRole appRole,
+    List<TkCmsEditedFsUserAccess> holders,
+  ) {
     var intl = festenaoAdminAppIntl(context);
     var t = context.festenao;
     var text = Theme.of(context).textTheme;
     return [
       const SizedBox(height: FestenaoSpace.xl),
-      FkSectionTitle(intl.appUsersPublishers),
+      FkSectionTitle(switch (appRole) {
+        _AppRole.publisher => intl.appUsersPublishers,
+        _AppRole.creator => intl.appUsersCreators,
+      }),
       FkCard(
+        key: ValueKey('app_${appRole.name}s'),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(intl.appUsersPublishersInformation),
-            if (!widget.publishRightRequired) ...[
+            Text(switch (appRole) {
+              _AppRole.publisher => intl.appUsersPublishersInformation,
+              _AppRole.creator => intl.appUsersCreatorsInformation,
+            }),
+            if (appRole == _AppRole.publisher &&
+                !widget.publishRightRequired) ...[
               const SizedBox(height: 8),
               Row(
                 children: [
@@ -536,10 +617,10 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
               ),
             ],
             const SizedBox(height: 8),
-            if (publishers.isEmpty)
-              FkEmpty(icon: Icons.publish_outlined, message: intl.appAdminsNone)
+            if (holders.isEmpty)
+              FkEmpty(icon: appRole.icon, message: intl.appAdminsNone)
             else
-              for (var publisher in publishers) _publisherTile(publisher),
+              for (var holder in holders) _roleTile(holder, appRole),
           ],
         ),
       ),
@@ -550,7 +631,7 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
   Widget build(BuildContext context) {
     var intl = festenaoAdminAppIntl(context);
     var admins = _admins;
-    var publishers = _publishers;
+    var holders = _holders;
     var invites = _invites;
     var error = _error;
     return Scaffold(
@@ -577,7 +658,7 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
                 child: Text(_errorText(error)),
               ),
             )
-          : admins == null || publishers == null || invites == null
+          : admins == null || holders == null || invites == null
           ? const Center(child: CircularProgressIndicator())
           : FkPage(
               maxWidth: FestenaoSpace.readingWidth,
@@ -591,7 +672,16 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
                     children: [for (var admin in admins) _adminTile(admin)],
                   ),
                 ),
-                if (widget.publishers) ..._buildPublishers(publishers),
+                if (widget.publishers)
+                  ..._buildRoleSection(
+                    _AppRole.publisher,
+                    holders[_AppRole.publisher]!,
+                  ),
+                if (widget.creators)
+                  ..._buildRoleSection(
+                    _AppRole.creator,
+                    holders[_AppRole.creator]!,
+                  ),
                 const SizedBox(height: FestenaoSpace.xl),
                 FkSectionTitle(intl.appAdminsPending),
                 FkCard(
@@ -621,7 +711,14 @@ class _AddAdminDialog extends StatefulWidget {
   /// The publishers are managed too.
   final bool publishers;
 
-  const _AddAdminDialog({required this.superAdmin, required this.publishers});
+  /// The creators are managed too (any admin grants it).
+  final bool creators;
+
+  const _AddAdminDialog({
+    required this.superAdmin,
+    required this.publishers,
+    required this.creators,
+  });
 
   @override
   State<_AddAdminDialog> createState() => _AddAdminDialogState();
@@ -660,6 +757,7 @@ class _AddAdminDialogState extends State<_AddAdminDialog> {
       _AdminGrant.admin,
       if (widget.superAdmin) _AdminGrant.superAdmin,
       if (widget.superAdmin && widget.publishers) _AdminGrant.publisher,
+      if (widget.creators) _AdminGrant.creator,
     ];
     return AlertDialog(
       title: Text(intl.appAdminsAdd),
@@ -689,6 +787,7 @@ class _AddAdminDialogState extends State<_AddAdminDialog> {
                       _AdminGrant.admin => intl.appAdminsAdmin,
                       _AdminGrant.superAdmin => intl.appAdminsSuperAdmin,
                       _AdminGrant.publisher => intl.appUsersPublisher,
+                      _AdminGrant.creator => intl.appUsersCreator,
                     }),
                   ),
               ],
@@ -721,6 +820,7 @@ Future<void> goToDashboardAppAdminsScreen(
   required String userId,
   bool publishers = false,
   bool publishRightRequired = true,
+  bool creators = false,
 }) => Navigator.of(context).push<void>(
   MaterialPageRoute(
     builder: (_) => DashboardAppAdminsScreen(
@@ -731,6 +831,7 @@ Future<void> goToDashboardAppAdminsScreen(
       userId: userId,
       publishers: publishers,
       publishRightRequired: publishRightRequired,
+      creators: creators,
     ),
   ),
 );

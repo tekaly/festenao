@@ -1,3 +1,4 @@
+import 'package:festenao_common/create_rights.dart';
 import 'package:festenao_common/festenao_firestore.dart';
 import 'package:festenao_common/festenao_slug.dart';
 import 'package:festenao_common/firebase/firestore_database.dart';
@@ -85,6 +86,27 @@ final dashboardIsAppAdminProvider = Provider.autoDispose<bool>((ref) {
   var access = ref.watch(dashboardAppUserAccessProvider).value;
   return access != null && access.exists && access.isAdmin;
 }, name: 'dashboardIsAppAdmin');
+
+/// True when the signed in user may create projects in an app keeping it
+/// to a right ([festenaoCreateRole]): an app admin or a holder of the role,
+/// as the server checks it (`FestenaoEntityHandlerOptions
+/// .createRightRequired`); null until its app access is read, false signed
+/// out or when it cannot be read.
+final dashboardCanCreateProjectsProvider = Provider.autoDispose<bool?>((ref) {
+  var identity = ref.watch(rpdIdentityProvider);
+  if (identity == null) {
+    return false;
+  }
+  if (identity.isServiceAccount) {
+    return true;
+  }
+  var access = ref.watch(dashboardAppUserAccessProvider);
+  if (!access.hasValue) {
+    return access.hasError ? false : null;
+  }
+  var value = access.value;
+  return value != null && value.exists && value.canCreateEntities;
+}, name: 'dashboardCanCreateProjects');
 
 /// Every slug of the app (the app admins only, as the rules allow), sorted.
 final dashboardAppSlugsProvider =

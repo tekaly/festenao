@@ -82,6 +82,21 @@ first one wired.
   handler (which serves any request). The server's own app may be given, its
   handler then replacing the default one.
 
+- **The create right** (2026-12-15, a private app first):
+  `FestenaoEntityHandlerOptions.createRightRequired`. When true, the create
+  command needs the app admin or the app role `create`
+  (`festenaoCreateRole`, `package:festenao_common/create_rights.dart`) in
+  the user's app access (`access/app/entity_id/<app>/user_access/<uid>`),
+  `permission-denied` `festenaoCreateRightRequiredMessage` otherwise;
+  checked before the limit, which still applies to a holder of the role.
+  Any app admin grants it, in *App admins*
+  (`DashboardAppAdminsScreen(creators: true)`: a *Creators* section like
+  the publishers). The apps read it with
+  `dashboardCanCreateProjectsProvider` (null until the access is read) and
+  hide *New project* of the projects screen with
+  `dashboardNewProjectShownProvider`. Test:
+  `test/festenao_create_right_test.dart`.
+
 ## Using it
 
 A festenao projects server app, at start:

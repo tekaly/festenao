@@ -1484,6 +1484,42 @@ abstract class AppLocalizations {
   /// **'{name} may publish now'**
   String appUsersPublishGranted(String name);
 
+  /// Section of the app admins screen listing the users allowed to create projects
+  ///
+  /// In en, this message translates to:
+  /// **'Creators'**
+  String get appUsersCreators;
+
+  /// Information of the creators section
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed to create projects, within their create limit; the admins always are.'**
+  String get appUsersCreatorsInformation;
+
+  /// The grant allowing a user to create projects
+  ///
+  /// In en, this message translates to:
+  /// **'Creator'**
+  String get appUsersCreator;
+
+  /// Menu action withdrawing the create right
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw creating'**
+  String get appUsersCreateWithdraw;
+
+  /// Confirmation before withdrawing the create right
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw creating from {name}? Their projects stay theirs.'**
+  String appUsersCreateWithdrawConfirm(String name);
+
+  /// Message once a user may create projects
+  ///
+  /// In en, this message translates to:
+  /// **'{name} may create projects now'**
+  String appUsersCreateGranted(String name);
+
   /// Title of the dialog shown when the server needs a verified email (create, join, accept an invite)
   ///
   /// In en, this message translates to:
