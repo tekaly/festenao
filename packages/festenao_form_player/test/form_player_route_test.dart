@@ -48,6 +48,25 @@ void main() {
         formPlayerMetaApp: 'app1',
         formPlayerMetaDataId: 'orga',
       });
+      // The about screen: the name of the app, the organizer's link.
+      var about = config({
+        ...read.metas,
+        formPlayerMetaSiteName: 'FormSpot',
+        formPlayerMetaAdmin: 'https://forms.test/form/{form}',
+      })!;
+      expect(about.siteName, 'FormSpot');
+      expect(about.adminUriTemplate, 'https://forms.test/form/{form}');
+      expect(about.metas, {
+        formPlayerMetaApi: 'https://api.example.test/command',
+        formPlayerMetaApp: 'app1',
+        formPlayerMetaSiteName: 'FormSpot',
+        formPlayerMetaAdmin: 'https://forms.test/form/{form}',
+      });
+      expect(
+        about.adminUriOf(projectId: 'p1', formId: 'f 1'),
+        Uri.parse('https://forms.test/form/f%201'),
+      );
+      expect(read.adminUriOf(projectId: 'p1', formId: 'f1'), isNull);
       // None, or incomplete: the demo.
       expect(config({}), isNull);
       expect(config({formPlayerMetaApi: 'https://x.test/c'}), isNull);
@@ -61,6 +80,20 @@ void main() {
         isNull,
       );
     });
+  });
+
+  test('the link of the organizer: its ids encoded, http(s) only', () {
+    Uri? uri(String? template) =>
+        formPlayerAdminUri(template, projectId: 'p/1', formId: 'f#1');
+    expect(
+      uri('https://a.test/p/{project}/f/{form}'),
+      Uri.parse('https://a.test/p/p%2F1/f/f%231'),
+    );
+    expect(uri('http://localhost:8080/{form}'), isNotNull);
+    expect(uri(null), isNull);
+    expect(uri(''), isNull);
+    expect(uri('javascript:alert(1)'), isNull);
+    expect(uri('/relative/{form}'), isNull);
   });
 
   test('the page of a build: its server, its folder', () {

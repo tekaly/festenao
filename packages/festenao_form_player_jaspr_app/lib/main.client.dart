@@ -57,6 +57,8 @@ void main() {
         null => null,
       },
       title: title.isEmpty ? 'Formulaire' : title,
+      siteName: config?.siteName,
+      adminUriTemplate: config?.adminUriTemplate,
     ),
     urlStrategy: FuniUrlStrategy.path,
   );

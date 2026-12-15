@@ -77,7 +77,27 @@ void main() {
           api.getForm(projectId: projectId, formId: formId),
           throwsA(isA<FormPlayerNotFoundException>()),
         );
+        await expectLater(
+          api.report(
+            projectId: projectId,
+            formId: formId,
+            uid: formPlayerNewRespondentId(),
+            reason: formReportReasonScam,
+          ),
+          throwsA(isA<FormPlayerNotFoundException>()),
+        );
       }
+    });
+
+    test('a form reported', () async {
+      var formId = await addForm(newFormTestForm());
+      await api.report(
+        projectId: projectId,
+        formId: formId,
+        uid: formPlayerNewRespondentId(),
+        reason: formReportReasonOffensive,
+        message: 'Insults in the questions',
+      );
     });
 
     test('a closed form: its texts, no questions, no answers', () async {
@@ -187,6 +207,27 @@ void main() {
         'name',
         'transport',
       ]);
+
+      await api.report(
+        projectId: formPlayerDemoProjectId,
+        formId: formPlayerDemoClosedFormId,
+        uid: 'u',
+        reason: formReportReasonSpam,
+      );
+      expect(api.reports.single, (
+        formId: formPlayerDemoClosedFormId,
+        reason: formReportReasonSpam,
+        message: null,
+      ));
+      await expectLater(
+        api.report(
+          projectId: formPlayerDemoProjectId,
+          formId: 'missing',
+          uid: 'u',
+          reason: formReportReasonSpam,
+        ),
+        throwsA(isA<FormPlayerNotFoundException>()),
+      );
     });
   });
 }

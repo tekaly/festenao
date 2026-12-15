@@ -12,8 +12,19 @@ const formPlayerMetaApp = 'festenao-form-app';
 /// a project, when not `form` (Festen Orga keeps them in `orga`).
 const formPlayerMetaDataId = 'festenao-form-data-id';
 
+/// The name of the `<meta>` of the page giving the name of the app hosting
+/// its forms (`FormSpot`), shown by its about screen.
+const formPlayerMetaSiteName = 'festenao-form-site-name';
+
+/// The name of the `<meta>` of the page giving the url where the
+/// organizer of a form manages it, `{project}` and `{form}` standing for
+/// its ids (`https://formspotapp.web.app/form/{form}`): the discreet link
+/// of its about screen.
+const formPlayerMetaAdmin = 'festenao-form-admin';
+
 /// The server of a page: written in the page by its build (the `<meta>`
-/// tags [formPlayerMetaApi], [formPlayerMetaApp], [formPlayerMetaDataId]),
+/// tags [formPlayerMetaApi], [formPlayerMetaApp], [formPlayerMetaDataId],
+/// and for its about screen [formPlayerMetaSiteName], [formPlayerMetaAdmin]),
 /// so one build is deployed for any server. Never read from the url of the
 /// page: a link could otherwise send the answers elsewhere.
 class FormPlayerConfig {
@@ -26,12 +37,31 @@ class FormPlayerConfig {
   /// The data id of the forms in a project, `form` when null.
   final String? dataId;
 
-  /// The server at [apiUri] serving [app].
+  /// The name of the app hosting the forms, none when null.
+  final String? siteName;
+
+  /// The url where the organizer of a form manages it, `{project}` and
+  /// `{form}` standing for its ids ([adminUriOf]); no link when null.
+  final String? adminUriTemplate;
+
+  /// The server at [apiUri] serving [app]; for the about screen, the
+  /// [siteName] and the [adminUriTemplate] of the app.
   const FormPlayerConfig({
     required this.apiUri,
     required this.app,
     this.dataId,
+    this.siteName,
+    this.adminUriTemplate,
   });
+
+  /// The url where the organizer manages the form [formId] of the project
+  /// [projectId], from [adminUriTemplate]; null when none.
+  Uri? adminUriOf({required String projectId, required String formId}) =>
+      formPlayerAdminUri(
+        adminUriTemplate,
+        projectId: projectId,
+        formId: formId,
+      );
 
   /// The config of a page whose `<meta>` content [meta] reads by name; null
   /// when the page has none (the demo then), or an incomplete one.
@@ -51,6 +81,8 @@ class FormPlayerConfig {
       apiUri: apiUri,
       app: app,
       dataId: read(formPlayerMetaDataId),
+      siteName: read(formPlayerMetaSiteName),
+      adminUriTemplate: read(formPlayerMetaAdmin),
     );
   }
 
@@ -59,10 +91,34 @@ class FormPlayerConfig {
     formPlayerMetaApi: apiUri.toString(),
     formPlayerMetaApp: app,
     formPlayerMetaDataId: ?dataId,
+    formPlayerMetaSiteName: ?siteName,
+    formPlayerMetaAdmin: ?adminUriTemplate,
   };
 
   @override
   String toString() => 'FormPlayerConfig($apiUri, $app, $dataId)';
+}
+
+/// The url of [template] (`{project}` and `{form}` standing for the ids,
+/// encoded) for the form [formId] of the project [projectId]; null when
+/// [template] is null or gives no http(s) url.
+Uri? formPlayerAdminUri(
+  String? template, {
+  required String projectId,
+  required String formId,
+}) {
+  if (template == null || template.isEmpty) {
+    return null;
+  }
+  var uri = Uri.tryParse(
+    template
+        .replaceAll('{project}', Uri.encodeComponent(projectId))
+        .replaceAll('{form}', Uri.encodeComponent(formId)),
+  );
+  if (uri == null || !(uri.isScheme('https') || uri.isScheme('http'))) {
+    return null;
+  }
+  return uri;
 }
 
 final _baseHrefTag = RegExp(r'<base href="[^"]*">');

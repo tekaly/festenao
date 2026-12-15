@@ -172,6 +172,33 @@ class ApiFormDeleteEntryResult extends ApiResult {
   CvFields get fields => [entryId];
 }
 
+/// [apiCommandFormReport] query: someone (their respondent id [uid])
+/// reports a form to the app for a reason of [formReportReasons], with an
+/// optional [message].
+class ApiFormReportQuery extends ApiQuery with ApiFormRefMixin {
+  /// The respondent id of the device reporting.
+  final uid = CvField<String>('uid');
+
+  /// One of [formReportReasons].
+  final reason = CvField<String>('reason');
+
+  /// What the reporter adds, [formReportMessageMaxLength] characters at
+  /// most.
+  final message = CvField<String>('message');
+
+  @override
+  CvFields get fields => [...formRefFields, uid, reason, message];
+}
+
+/// [apiCommandFormReport] result.
+class ApiFormReportResult extends ApiResult {
+  /// The report stored.
+  final reportId = CvField<String>('reportId');
+
+  @override
+  CvFields get fields => [reportId];
+}
+
 /// [apiCommandFormEntryList] query.
 class ApiFormEntryListQuery extends ApiQuery with ApiFormRefMixin {
   /// The most entries wanted, [formEntryListLimitDefault] when null,
@@ -263,6 +290,8 @@ void initFormApiBuilders() {
     ApiFormAddEntryResult.new,
     ApiFormDeleteEntryQuery.new,
     ApiFormDeleteEntryResult.new,
+    ApiFormReportQuery.new,
+    ApiFormReportResult.new,
     ApiFormEntryListQuery.new,
     ApiFormEntryListResult.new,
     ApiFormSheetGetQuery.new,

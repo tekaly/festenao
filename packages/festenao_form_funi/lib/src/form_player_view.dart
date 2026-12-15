@@ -57,6 +57,11 @@ class FormPlayerView extends StatefulWidget {
   /// form) and open on the questions.
   final bool skipStart;
 
+  /// Called when the respondent leaves the start screen for the questions:
+  /// a page that shows something else meanwhile (its about screen) opens
+  /// the player again with [skipStart].
+  final void Function()? onStart;
+
   /// The player of the form of [controller], sending with [onSend].
   const FormPlayerView({
     super.key,
@@ -64,6 +69,7 @@ class FormPlayerView extends StatefulWidget {
     this.onSend,
     this.strings,
     this.skipStart = false,
+    this.onStart,
   });
 
   @override
@@ -148,7 +154,10 @@ class _FormPlayerViewState extends State<FormPlayerView> {
             Align(
               alignment: Alignment.centerLeft,
               child: FilledButton(
-                onPressed: () => setState(() => _phase = _Phase.play),
+                onPressed: () {
+                  setState(() => _phase = _Phase.play);
+                  widget.onStart?.call();
+                },
                 child: Text(strings.start),
               ),
             ),

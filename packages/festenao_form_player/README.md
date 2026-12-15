@@ -39,6 +39,26 @@ given):
   other forms. Refused because the form changed, they are shown on the
   form to be checked; the form closed or gone, they are dropped.
 
+## The about screen
+
+Below a form (open, closed, sent or missing), a discreet *About this form*
+opens its about screen (`FormPlayerAboutView`, the answers kept meanwhile):
+
+- who made it: its organizer, with the app named by
+  `<meta name="festenao-form-site-name">` (`FormSpot`) when given, and
+  where the answers go;
+- what the page keeps on the device;
+- *Report this form* (a scam, offensive, spam, something else, a message)
+  when the api takes reports (`FormPlayerReportApi`: the client of a
+  server, `form/report` of festenao_form_common, and the demo); not for a
+  missing form;
+- *Organizer? Manage this form*, a plain link to
+  `<meta name="festenao-form-admin">`, `{project}` and `{form}` standing
+  for the ids (`https://formspotapp.web.app/form/{form}`), when given.
+
+The build writes both metas (`tool/build.dart --site-name --admin`,
+festenao_support `buildFestenaoFormPage(siteName:, adminUrl:)`).
+
 ## A local server
 
 `tool/serve.dart` runs a form server on this machine, in memory: the

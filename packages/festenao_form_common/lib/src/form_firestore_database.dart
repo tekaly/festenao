@@ -134,6 +134,16 @@ class FormFirestoreDatabase {
       .collection<FsFormSpreadsheetLink>(formSpreadsheetLinkCollectionId)
       .doc(spreadsheetId);
 
+  /// The reports of the forms of [app], `app/<app>/form_report`.
+  CvCollectionReference<FsFormReport> get reportCollection =>
+      CvDocumentReference<CvFirestoreDocument>(
+        'app/$app',
+      ).collection<FsFormReport>(formReportCollectionId);
+
+  /// Stores [report] (a new id); the report stored.
+  Future<FsFormReport> addReport(FsFormReport report) =>
+      reportCollection.add(firestore, report);
+
   /// The sheet of a form, null when it has none.
   Future<FsFormSheet?> getSheet(FormRef ref) async {
     var sheet = await sheetRef(ref).get(firestore);

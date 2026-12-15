@@ -81,6 +81,10 @@ class FormServerHandlerOptions {
   /// [formSheetAutoTimeout] when null.
   final Duration? sheetAutoTimeout;
 
+  /// The limit of the reports per respondent id, a [FormRateLimiter] of
+  /// [formReportRateMax] in [formReportRateWindow] when null.
+  final FormRateLimiter? reportRateLimiter;
+
   /// Creates the options.
   FormServerHandlerOptions({
     required this.apps,
@@ -90,6 +94,7 @@ class FormServerHandlerOptions {
     this.rateLimiter,
     this.sheetService,
     this.sheetAutoTimeout,
+    this.reportRateLimiter,
   }) : assert(apps.isNotEmpty);
 }
 
@@ -141,6 +146,10 @@ class FormServerHandler
 
   late final _rateLimiter = options.rateLimiter ?? FormRateLimiter();
 
+  late final _reportRateLimiter =
+      options.reportRateLimiter ??
+      FormRateLimiter(max: formReportRateMax, window: formReportRateWindow);
+
   DateTime get _now => options.now?.call() ?? DateTime.timestamp();
 
   final _databases = <String, FormFirestoreDatabase>{};
@@ -178,6 +187,15 @@ class FormServerHandler
           'writer of the project.',
       newQuery: ApiFormDeleteEntryQuery.new,
       newResult: ApiFormDeleteEntryResult.new,
+    ),
+    ApiCommandDef(
+      name: apiCommandFormReport,
+      description:
+          'Someone reports a form to the app (a scam, offensive, spam...): '
+          'its reason, an optional message, stored for the admins of the '
+          'app; a draft or a missing form is not found.',
+      newQuery: ApiFormReportQuery.new,
+      newResult: ApiFormReportResult.new,
     ),
     ApiCommandDef(
       name: apiCommandFormEntryList,
@@ -231,6 +249,8 @@ class FormServerHandler
         return await onAddEntryCommand(apiRequest);
       case apiCommandFormDeleteEntry:
         return await onDeleteEntryCommand(apiRequest);
+      case apiCommandFormReport:
+        return await onReportCommand(apiRequest);
       case apiCommandFormEntryList:
         return await onEntryListCommand(apiRequest);
       case apiCommandFormSheetGet:
@@ -396,6 +416,47 @@ class FormServerHandler
       await _addToSheet(database, ref, form, entry);
     }
     return result..entryId.v = entry.id;
+  }
+
+  /// Handles [apiCommandFormReport]: anyone, a form that exists (open or
+  /// closed, not a draft), a reason of [formReportReasons], a message of
+  /// [formReportMessageMaxLength] characters at most;
+  /// [formReportRateMax] reports per respondent id in
+  /// [formReportRateWindow].
+  Future<ApiFormReportResult> onReportCommand(ApiRequest apiRequest) async {
+    var app = _appOf(apiRequest);
+    var query = apiRequest.query<ApiFormReportQuery>();
+    var ref = _formRef(query);
+    var uid = _requireKey(query.uid);
+    var reason = query.reason.v;
+    if (reason == null || !formReportReasons.contains(reason)) {
+      _error(HttpsErrorCode.invalidArgument, 'Invalid reason');
+    }
+    var message = query.message.v?.trim();
+    if (message != null && message.length > formReportMessageMaxLength) {
+      _error(HttpsErrorCode.invalidArgument, 'Message too long');
+    }
+    if (!_reportRateLimiter.allow(uid, _now)) {
+      _error(HttpsErrorCode.resourceExhausted, 'Too many reports');
+    }
+    var database = this.database(app);
+    var form = await database.readForm(ref);
+    // A draft is its editors' only: as if it did not exist.
+    if (form == null || form.effectiveStatus == formStatusDraft) {
+      _error(HttpsErrorCode.notFound, 'Form not found');
+    }
+    var report = await database.addReport(
+      FsFormReport()
+        ..projectId.v = ref.projectId
+        ..dataId.v = ref.dataId
+        ..formId.v = ref.formId
+        ..formName.v = form.name.v
+        ..reason.v = reason
+        ..message.v = (message == null || message.isEmpty) ? null : message
+        ..uid.v = uid
+        ..created.v = Timestamp.fromDateTime(_now),
+    );
+    return ApiFormReportResult()..reportId.v = report.id;
   }
 
   /// Handles [apiCommandFormDeleteEntry].

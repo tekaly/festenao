@@ -69,3 +69,43 @@ const apiCommandFormSheetSync = 'form/sheet_sync';
 /// How long storing an entry waits for its row to be added to the sheet of
 /// its form; it is stored anyway, the sheet is rewritten later.
 const formSheetAutoTimeout = Duration(seconds: 15);
+
+/// The collection of the reports of the forms in `app/<app>` (someone
+/// tells the app a form is a scam, offensive...), written and read by the
+/// server only.
+const formReportCollectionId = 'form_report';
+
+/// Api command: someone reports a form to the app (a scam, offensive...),
+/// for anyone.
+const apiCommandFormReport = 'form/report';
+
+/// A report reason: the form asks for passwords, payment details or
+/// personal data under false pretenses.
+const formReportReasonScam = 'scam';
+
+/// A report reason: hateful, violent, explicit or illegal content.
+const formReportReasonOffensive = 'offensive';
+
+/// A report reason: advertising or unwanted content.
+const formReportReasonSpam = 'spam';
+
+/// A report reason: something else, said in the message.
+const formReportReasonOther = 'other';
+
+/// The reasons of a report, in the order a page offers them.
+const formReportReasons = [
+  formReportReasonScam,
+  formReportReasonOffensive,
+  formReportReasonSpam,
+  formReportReasonOther,
+];
+
+/// The longest message of a report.
+const formReportMessageMaxLength = 1000;
+
+/// The reports one respondent id may send in [formReportRateWindow], on
+/// one server instance.
+const formReportRateMax = 5;
+
+/// The window of [formReportRateMax].
+const formReportRateWindow = Duration(hours: 1);

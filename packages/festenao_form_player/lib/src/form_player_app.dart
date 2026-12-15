@@ -7,7 +7,9 @@ import 'package:festenao_form_funi/festenao_form_funi.dart';
 import 'package:funi_ui/funi_ui_material.dart';
 import 'package:funi_ui/link.dart';
 
+import 'form_player_about.dart';
 import 'form_player_api.dart';
+import 'form_player_config.dart';
 import 'form_player_local.dart';
 import 'form_player_page_strings.dart';
 import 'form_player_route.dart';
@@ -23,6 +25,12 @@ const formPlayerMaxWidth = 560.0;
 /// `FormPlayerView`) and sends its answers; any other url says it leads to
 /// no form (and lists the demo forms when [api] is the demo). The url is
 /// only read, never changed.
+///
+/// Below a form, a discreet link opens its about screen
+/// ([FormPlayerAboutView]): who made it and where the answers go
+/// ([siteName]), what the page keeps on the device, reporting the form
+/// (when [api] is a [FormPlayerReportApi]) and the link of its organizer
+/// ([adminUriTemplate]).
 class FormPlayerApp extends StatefulWidget {
   /// The server of the forms.
   final FormPlayerApi api;
@@ -49,6 +57,15 @@ class FormPlayerApp extends StatefulWidget {
   /// the next visit). In memory, for this run only, when null.
   final FormPlayerLocal? local;
 
+  /// The name of the app hosting the forms (`FormSpot`), said by the about
+  /// screen; none when null.
+  final String? siteName;
+
+  /// The url where the organizer of a form manages it, `{project}` and
+  /// `{form}` standing for its ids (`FormPlayerConfig.adminUriTemplate`):
+  /// the discreet link of the about screen; none when null.
+  final String? adminUriTemplate;
+
   /// The page of the forms of [api], for the respondent [respondentId],
   /// keeping its forms and answers in [local].
   const FormPlayerApp({
@@ -60,6 +77,8 @@ class FormPlayerApp extends StatefulWidget {
     this.theme,
     this.darkTheme,
     this.locale,
+    this.siteName,
+    this.adminUriTemplate,
   });
 
   @override
@@ -169,6 +188,12 @@ class _FormPlayerRouterDelegate extends RouterDelegate<FormPlayerRoute>
       formId: route.formId!,
       respondentId: app.respondentId,
       onFormName: _app._setFormName,
+      siteName: app.siteName,
+      adminUri: formPlayerAdminUri(
+        app.adminUriTemplate,
+        projectId: route.projectId!,
+        formId: route.formId!,
+      ),
     );
   }
 }
@@ -287,6 +312,8 @@ class _FormPage extends StatefulWidget {
   final String formId;
   final String respondentId;
   final ValueChanged<String?> onFormName;
+  final String? siteName;
+  final Uri? adminUri;
 
   const _FormPage({
     super.key,
@@ -296,6 +323,8 @@ class _FormPage extends StatefulWidget {
     required this.formId,
     required this.respondentId,
     required this.onFormName,
+    this.siteName,
+    this.adminUri,
   });
 
   @override
@@ -323,6 +352,17 @@ class _FormPageState extends State<_FormPage> {
   /// so that a retry stays one entry.
   String? _entryUid;
   DateTime? _userTimestamp;
+
+  /// The about screen is shown in place of the form (the answers stay in
+  /// [_controller]).
+  var _about = false;
+
+  /// The respondent left the start screen of the player: back from the
+  /// about screen, the player opens on the questions.
+  var _started = false;
+
+  /// The answers were sent: back from the about screen, the thank you.
+  var _sent = false;
 
   FormPlayerLocal get _local => widget.local;
 
@@ -431,6 +471,8 @@ class _FormPageState extends State<_FormPage> {
       while (controller.next()) {}
     }
     _skipStart = answers != null;
+    _started = false;
+    _sent = false;
     _generation++;
     widget.onFormName(form?.name.v);
   }
@@ -456,6 +498,7 @@ class _FormPageState extends State<_FormPage> {
       case FormPlayerSendStatus.stored:
         _entryUid = null;
         _userTimestamp = null;
+        _sent = true;
         if (mounted && _notice != null) {
           setState(() => _notice = null);
         }
@@ -497,13 +540,39 @@ class _FormPageState extends State<_FormPage> {
     throw _SendHandledException();
   }
 
+  void _setAbout(bool about) => setState(() => _about = about);
+
+  /// The server taking the reports, none when the api takes none.
+  FormPlayerReportApi? get _reportApi {
+    var api = widget.api;
+    return api is FormPlayerReportApi ? api : null;
+  }
+
   @override
   Widget build(BuildContext context) {
     var form = _result?.form.v;
     var language = form?.effectiveLanguage ?? _deviceLanguage(context);
     var strings = FormPlayerPageStrings.of(language);
+    var aboutStrings = FormPlayerAboutStrings.of(language);
     var textTheme = Theme.of(context).textTheme;
     Widget message(String text) => Text(text, style: textTheme.bodyLarge);
+    var aboutShown =
+        _state == _LoadState.ready || _state == _LoadState.notFound;
+    if (_about && aboutShown) {
+      return _PageFrame(
+        child: FormPlayerAboutView(
+          strings: aboutStrings,
+          projectId: widget.projectId,
+          formId: widget.formId,
+          respondentId: widget.respondentId,
+          formName: _state == _LoadState.ready ? (form?.name.v ?? '') : null,
+          siteName: widget.siteName,
+          adminUri: widget.adminUri,
+          reportApi: _reportApi,
+          onBack: () => _setAbout(false),
+        ),
+      );
+    }
     Widget child;
     switch (_state) {
       case _LoadState.loading:
@@ -532,7 +601,7 @@ class _FormPageState extends State<_FormPage> {
         var controller = _controller;
         var notice = _notice;
         Widget body;
-        if (form != null && notice == _Notice.sentEarlier) {
+        if (form != null && (notice == _Notice.sentEarlier || _sent)) {
           body = _thanks(context, form);
         } else if (controller == null || form == null) {
           body = _closed(context, form, strings);
@@ -541,7 +610,8 @@ class _FormPageState extends State<_FormPage> {
             key: ValueKey('form_player_$_generation'),
             controller: controller,
             onSend: _send,
-            skipStart: _skipStart,
+            skipStart: _skipStart || _started,
+            onStart: () => _started = true,
           );
         }
         child = Column(
@@ -555,6 +625,29 @@ class _FormPageState extends State<_FormPage> {
             body,
           ],
         );
+    }
+    if (aboutShown) {
+      child = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          child,
+          const SizedBox(height: 40),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const ValueKey('form_about_open'),
+              onPressed: () => _setAbout(true),
+              child: Text(
+                aboutStrings.aboutLink,
+                style: textTheme.bodySmall.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
     }
     return _PageFrame(child: child);
   }

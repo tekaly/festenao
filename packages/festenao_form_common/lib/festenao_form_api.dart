@@ -21,6 +21,8 @@ export 'src/form_api_models.dart'
         ApiFormGetResult,
         ApiFormRefMixin,
         ApiFormRefMixinExt,
+        ApiFormReportQuery,
+        ApiFormReportResult,
         ApiFormSheetGetQuery,
         ApiFormSheetResult,
         ApiFormSheetSetQuery,
@@ -35,6 +37,7 @@ export 'src/form_constants.dart'
         apiCommandFormDeleteEntry,
         apiCommandFormEntryList,
         apiCommandFormGet,
+        apiCommandFormReport,
         apiCommandFormSheetGet,
         apiCommandFormSheetSet,
         apiCommandFormSheetSync,
@@ -42,7 +45,13 @@ export 'src/form_constants.dart'
         formEntryKeyMaxLength,
         formEntryListLimitDefault,
         formEntryListLimitMax,
-        formEntryWithdrawDelay;
+        formEntryWithdrawDelay,
+        formReportMessageMaxLength,
+        formReportReasonOffensive,
+        formReportReasonOther,
+        formReportReasonScam,
+        formReportReasonSpam,
+        formReportReasons;
 export 'src/form_fs_models.dart'
     show
         CvFormEntry,

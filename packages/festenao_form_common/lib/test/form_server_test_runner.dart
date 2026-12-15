@@ -619,6 +619,61 @@ void testFormServerGroup(
       expect((await apiClient.getEntries(formId)).entries.v, isEmpty);
     });
 
+    test('report: open or closed, a reason, not a draft', () async {
+      var formId = await addForm(newFormTestForm());
+      var uid = newUid();
+      var result = await apiClient.report(
+        formId: formId,
+        uid: uid,
+        reason: formReportReasonScam,
+        message: 'Asks for my bank password',
+      );
+      expect(result.reportId.v, isNotEmpty);
+      // Closed: still reported, without a message.
+      await forms.catalog.updateForm(
+        formId,
+        (form) => form.status.v = formStatusClosed,
+      );
+      await forms.synchronize();
+      result = await apiClient.report(
+        formId: formId,
+        uid: uid,
+        reason: formReportReasonOther,
+      );
+      expect(result.reportId.v, isNotEmpty);
+
+      await expectFormApiErrorCode(
+        () => apiClient.report(formId: formId, uid: uid, reason: 'nope'),
+        'invalid-argument',
+      );
+      await expectFormApiErrorCode(
+        () => apiClient.report(
+          formId: formId,
+          uid: uid,
+          reason: formReportReasonSpam,
+          message: 'x' * (formReportMessageMaxLength + 1),
+        ),
+        'invalid-argument',
+      );
+      var draftId = await addForm(newFormTestForm(status: formStatusDraft));
+      await expectFormApiErrorCode(
+        () => apiClient.report(
+          formId: draftId,
+          uid: newUid(),
+          reason: formReportReasonSpam,
+        ),
+        'not-found',
+      );
+      await expectFormApiErrorCode(
+        () => apiClient.report(
+          formId: 'missing_$stamp',
+          uid: newUid(),
+          reason: formReportReasonSpam,
+        ),
+        'not-found',
+      );
+    });
+
     if (sheet) {
       group('sheet', () {
         late FormSheetServiceMemory sheets;

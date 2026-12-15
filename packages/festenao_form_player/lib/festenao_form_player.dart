@@ -8,9 +8,14 @@
 ///   [FormPlayerApiDemo]: the demo forms in memory, without a server;
 /// - [FormPlayerLocal]: what the page keeps on the device, the forms read
 ///   and the answers not sent yet ([FormPlayerPendingEntry]);
-/// - [FormPlayerRoute]: the urls of the page.
+/// - [FormPlayerRoute]: the urls of the page;
+/// - [FormPlayerAboutView]: the about screen of a form (who made it, what
+///   the page keeps, reporting it through a [FormPlayerReportApi], the link
+///   of its organizer).
 library;
 
+export 'src/form_player_about.dart'
+    show FormPlayerAboutStrings, FormPlayerAboutView;
 export 'src/form_player_api.dart'
     show
         FormPlayerApi,
@@ -18,6 +23,7 @@ export 'src/form_player_api.dart'
         FormPlayerApiDemo,
         FormPlayerClosedException,
         FormPlayerNotFoundException,
+        FormPlayerReportApi,
         formPlayerDemoClosedFormId,
         formPlayerDemoFormId,
         formPlayerDemoFormIds,
@@ -28,9 +34,12 @@ export 'src/form_player_app.dart'
 export 'src/form_player_config.dart'
     show
         FormPlayerConfig,
+        formPlayerAdminUri,
+        formPlayerMetaAdmin,
         formPlayerMetaApi,
         formPlayerMetaApp,
         formPlayerMetaDataId,
+        formPlayerMetaSiteName,
         formPlayerPageHtml;
 export 'src/form_player_local.dart'
     show

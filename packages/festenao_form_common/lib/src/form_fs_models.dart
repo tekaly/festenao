@@ -86,6 +86,47 @@ class FsFormEntry extends CvFirestoreDocumentBase with FormEntryMixin {
   CvFields get fields => [...formEntryFields, uid, created];
 }
 
+/// A report of a form, `app/<app>/form_report/<id>`: someone told the app
+/// the form is a scam, offensive... Written by the server only, for the
+/// admins of the app.
+class FsFormReport extends CvFirestoreDocumentBase {
+  /// The project of the form.
+  final projectId = CvField<String>('projectId');
+
+  /// The data id of the forms of the project.
+  final dataId = CvField<String>('dataId');
+
+  /// The form.
+  final formId = CvField<String>('formId');
+
+  /// The name of the form when reported.
+  final formName = CvField<String>('formName');
+
+  /// One of [formReportReasons].
+  final reason = CvField<String>('reason');
+
+  /// What the reporter added, null when nothing.
+  final message = CvField<String>('message');
+
+  /// The respondent id of the device reporting.
+  final uid = CvField<String>('uid');
+
+  /// When the server stored it.
+  final created = CvField<Timestamp>('created');
+
+  @override
+  CvFields get fields => [
+    projectId,
+    dataId,
+    formId,
+    formName,
+    reason,
+    message,
+    uid,
+    created,
+  ];
+}
+
 /// An entry in the api: [FsFormEntry] without its respondent id, its time as
 /// ISO 8601.
 class CvFormEntry extends CvModelBase with FormEntryMixin {
@@ -314,6 +355,7 @@ void initFormFsBuilders() {
   initFormBuilders();
   cvAddConstructors([
     FsFormEntry.new,
+    FsFormReport.new,
     CvFormEntry.new,
     CvFormQuestionSummary.new,
     FsFormSummary.new,

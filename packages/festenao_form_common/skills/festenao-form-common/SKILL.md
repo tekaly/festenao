@@ -12,7 +12,9 @@ description: >-
   FormRef, formEntryId, the Google sheet export of the answers
   (form/sheet_get, form/sheet_set, form/sheet_sync, FormSheetService,
   FormSheetServiceGoogle on the runtime service account,
-  FormSheetServiceMemory), and the test runner testFormServerGroup.
+  FormSheetServiceMemory), the reports of a form (form/report,
+  FsFormReport in app/<app>/form_report), and the test runner
+  testFormServerGroup.
 ---
 
 # Forms as project data (festenao_form_common)
@@ -92,6 +94,15 @@ and the controller of a player are in `festenao_form` (skill
     page. `FormApiClient.getAllEntries` reads them all.
   - `form/sheet_get`, `form/sheet_set`, `form/sheet_sync` (writers of
     the project): the Google sheet of a form, below.
+  - `form/report` (anyone): someone tells the app a form is a scam, is
+    offensive... (`reason`, one of `formReportReasons`, an optional
+    `message` of `formReportMessageMaxLength` characters, the `uid` of
+    the device); stored as an `FsFormReport` (the form, its name then,
+    the reason, the time) in `app/<app>/form_report`, server only, for
+    the admins of the app. Open or closed forms; a draft or a missing
+    form is `not-found`; `formReportRateMax` reports per respondent id
+    in `formReportRateWindow` (`resource-exhausted`). Nothing reads them
+    yet but the Firestore console.
 * **Summary.** `FsFormSummary`: `entryCount` and, per question id,
   `answeredCount`, `choiceCounts`, `intSum` (`intAverage`), `intMin`,
   `intMax`, `boolTrue`, `boolFalse`, updated in the transaction of each

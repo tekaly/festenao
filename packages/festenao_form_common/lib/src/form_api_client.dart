@@ -70,6 +70,26 @@ class FormApiClient {
     ),
   );
 
+  /// Reports the form [formId] to the app for [reason] (one of
+  /// `formReportReasons`), with an optional [message], as the respondent
+  /// [uid] (the id the device keeps): for anyone. A draft, or a form that
+  /// does not exist, fails with `not-found`; too many reports from [uid]
+  /// with `resource-exhausted`.
+  Future<ApiFormReportResult> report({
+    required String formId,
+    required String uid,
+    required String reason,
+    String? message,
+  }) => apiService.getApiResult<ApiFormReportResult>(
+    ApiRequest(command: apiCommandFormReport)..setQuery(
+      ApiFormReportQuery()
+        ..setFormRef(formRef(formId))
+        ..uid.v = uid
+        ..reason.v = reason
+        ..message.setValue(message),
+    ),
+  );
+
   /// The respondent [uid] withdraws their entry [entryId], within a day
   /// (`failed-precondition` after).
   Future<ApiFormDeleteEntryResult> withdrawEntry({

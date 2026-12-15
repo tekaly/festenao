@@ -21,6 +21,7 @@ void _pumpPlayer(
   ComponentTester tester,
   FormPlayerController controller, {
   FormPlayerSend? onSend,
+  void Function()? onStart,
 }) => tester.pumpComponent(
   funiUiJaspr.component(
     MaterialApp(
@@ -28,7 +29,11 @@ void _pumpPlayer(
         body: SingleChildScrollView(
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: FormPlayerView(controller: controller, onSend: onSend),
+            child: FormPlayerView(
+              controller: controller,
+              onSend: onSend,
+              onStart: onStart,
+            ),
           ),
         ),
       ),
@@ -42,6 +47,7 @@ void main() {
   testComponents('one question per screen, to the thank you', (tester) async {
     var controller = FormPlayerController(form: formPlayerDemoForm());
     var sends = 0;
+    var starts = 0;
     List<CvFormAnswer>? sent;
     _pumpPlayer(
       tester,
@@ -52,6 +58,7 @@ void main() {
         }
         sent = answers;
       },
+      onStart: () => starts++,
     );
     await tester.pump();
     // The start screen.
@@ -60,8 +67,10 @@ void main() {
       find.text('Quelques questions pour organiser les trajets.'),
       findsOneComponent,
     );
+    expect(starts, 0);
     await tester.click(_button('Commencer'));
     await tester.pump();
+    expect(starts, 1);
 
     // The first question, required: refused empty.
     expect(find.text('Votre prénom *'), findsOneComponent);

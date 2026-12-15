@@ -3,11 +3,13 @@
 /// ```sh
 /// dart run tool/build.dart --api <url of the command function> --app <app>
 ///     [--data-id <id>] [--base-href /<folder>/]
+///     [--site-name <name>] [--admin <url, {project} and {form}>]
 /// dart run tool/build.dart        # no server: the demo forms
 /// ```
 ///
 /// The server goes in the `<meta>` tags of the page (`festenao-form-api`,
-/// `festenao-form-app`, `festenao-form-data-id`), the folder in its
+/// `festenao-form-app`, `festenao-form-data-id`; for its about screen
+/// `festenao-form-site-name`, `festenao-form-admin`), the folder in its
 /// `<base href>` (`/f/` by default: a form at `/f/<project>/<form>`): one
 /// build per host and flavor, the same code. The deploy is the host's own
 /// tool: it puts the build in the folder, serves `index.html` for any path
@@ -41,6 +43,16 @@ Future<void> main(List<String> arguments) async {
       help: 'The folder the page is served from.',
       defaultsTo: '/f/',
     )
+    ..addOption(
+      'site-name',
+      help: 'The name of the app hosting the forms, said by the about screen.',
+    )
+    ..addOption(
+      'admin',
+      help:
+          'The url where the organizer manages a form, {project} and {form} '
+          'standing for its ids: the link of the about screen.',
+    )
     ..addFlag('help', abbr: 'h', negatable: false, help: 'This help.');
   ArgResults results;
   try {
@@ -70,6 +82,8 @@ Future<void> main(List<String> arguments) async {
         formPlayerMetaApi => api,
         formPlayerMetaApp => app,
         formPlayerMetaDataId => results.option('data-id'),
+        formPlayerMetaSiteName => results.option('site-name'),
+        formPlayerMetaAdmin => results.option('admin'),
         _ => null,
       },
     );
@@ -77,9 +91,13 @@ Future<void> main(List<String> arguments) async {
       stderr.writeln('--api (an absolute url) and --app go together.');
       exit(64);
     }
-  } else if (results.option('data-id') != null) {
-    stderr.writeln('--data-id needs --api and --app.');
-    exit(64);
+  } else {
+    for (var option in ['data-id', 'site-name', 'admin']) {
+      if (results.option(option) != null) {
+        stderr.writeln('--$option needs --api and --app.');
+        exit(64);
+      }
+    }
   }
   var baseHref = results.option('base-href')!;
   if (!baseHref.startsWith('/') || !baseHref.endsWith('/')) {

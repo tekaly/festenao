@@ -1,8 +1,10 @@
 import 'package:festenao_common/festenao_api.dart';
+import 'package:festenao_common/festenao_sdb.dart';
 import 'package:festenao_common/firebase/firestore_database.dart';
 import 'package:festenao_common/test/festenao_test_server_test_runner.dart';
 import 'package:festenao_form_common/festenao_form_common.dart';
 import 'package:festenao_form_common/test/form_server_test_runner.dart';
+
 import 'package:test/test.dart';
 
 /// The form api against the in memory server, the form handler added to its
@@ -55,6 +57,7 @@ Future<void> main() async {
       apiCommandFormGet,
       apiCommandFormAddEntry,
       apiCommandFormDeleteEntry,
+      apiCommandFormReport,
       apiCommandFormEntryList,
       apiCommandFormSheetGet,
       apiCommandFormSheetSet,
@@ -91,6 +94,65 @@ Future<void> main() async {
       await handler.onCommandOrNull(ApiRequest(command: 'timestamp')),
       isNull,
     );
+  });
+
+  test('a report stored for the admins, too many refused', () async {
+    var app = testContext.serverApp!.app;
+    var projectId = (await testContext.projectApiClient.createEntity(
+      entity: FsProject()..name.v = 'Reports',
+    )).id;
+    var forms = await FormTestCatalog.open(
+      firestore: testContext.ffContext.firestore,
+      app: app,
+      projectId: projectId,
+    );
+    try {
+      var formId = (await forms.catalog.addForm(newFormTestForm())).id;
+      await forms.synchronize();
+      var client = FormApiClient(
+        apiService: testContext.apiService,
+        projectId: projectId,
+      );
+      var uid = 'reporter_${DateTime.timestamp().microsecondsSinceEpoch}';
+      var reportId = (await client.report(
+        formId: formId,
+        uid: uid,
+        reason: formReportReasonScam,
+        message: '  Asks for a password  ',
+      )).reportId.v!;
+      var report = await handler
+          .database(app)
+          .reportCollection
+          .doc(reportId)
+          .get(testContext.ffContext.firestore);
+      expect(report.exists, isTrue);
+      expect(report.projectId.v, projectId);
+      expect(report.dataId.v, formDataIdDefault);
+      expect(report.formId.v, formId);
+      expect(report.formName.v, 'Trajets');
+      expect(report.reason.v, formReportReasonScam);
+      expect(report.message.v, 'Asks for a password');
+      expect(report.uid.v, uid);
+      expect(report.created.v, isNotNull);
+      // formReportRateMax per respondent id.
+      for (var i = 1; i < formReportRateMax; i++) {
+        await client.report(
+          formId: formId,
+          uid: uid,
+          reason: formReportReasonSpam,
+        );
+      }
+      await expectFormApiErrorCode(
+        () => client.report(
+          formId: formId,
+          uid: uid,
+          reason: formReportReasonSpam,
+        ),
+        'resource-exhausted',
+      );
+    } finally {
+      await forms.close();
+    }
   });
 
   test('too many entries of one respondent', () async {

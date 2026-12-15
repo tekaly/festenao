@@ -75,10 +75,28 @@ abstract class FormPlayerApi {
   });
 }
 
+/// A server that takes the reports of its forms (someone tells the app a
+/// form is a scam, offensive...): the about screen of the page offers to
+/// report a form when its [FormPlayerApi] is one (the client of a server,
+/// the demo).
+abstract class FormPlayerReportApi implements FormPlayerApi {
+  /// Reports the form [formId] of the project [projectId] for [reason]
+  /// (one of `formReportReasons`), with an optional [message], as the
+  /// respondent [uid]. Throws a [FormPlayerNotFoundException] when there
+  /// is no such form; any other failure as is.
+  Future<void> report({
+    required String projectId,
+    required String formId,
+    required String uid,
+    required String reason,
+    String? message,
+  });
+}
+
 /// The form api of a festenao server ([FormApiClient] over the http
 /// `command` function of [FormPlayerConfig.apiUri]): no user, no Firebase,
 /// what an anonymous respondent needs.
-class FormPlayerApiClient implements FormPlayerApi {
+class FormPlayerApiClient implements FormPlayerReportApi {
   /// The api service, plain http.
   final TkCmsApiServiceBaseV2 apiService;
 
@@ -157,6 +175,26 @@ class FormPlayerApiClient implements FormPlayerApi {
       rethrow;
     }
   }
+
+  @override
+  Future<void> report({
+    required String projectId,
+    required String formId,
+    required String uid,
+    required String reason,
+    String? message,
+  }) async {
+    try {
+      await _client(
+        projectId,
+      ).report(formId: formId, uid: uid, reason: reason, message: message);
+    } on ApiException catch (e) {
+      if (e.error?.code.v == 'not-found') {
+        throw FormPlayerNotFoundException(projectId: projectId, formId: formId);
+      }
+      rethrow;
+    }
+  }
 }
 
 /// The project of the demo forms ([FormPlayerApiDemo]).
@@ -181,13 +219,16 @@ const formPlayerDemoFormIds = [
 /// A server in memory holding the demo forms of the project
 /// [formPlayerDemoProjectId] ([formPlayerDemoFormIds]): the page without a
 /// server, to try it or debug it. It checks the answers as a server does
-/// and keeps them ([entries]).
-class FormPlayerApiDemo implements FormPlayerApi {
+/// and keeps them ([entries]), and the reports ([reports]).
+class FormPlayerApiDemo implements FormPlayerReportApi {
   /// How long each call waits, as a network would.
   final Duration delay;
 
   /// The answers taken, in order.
   final entries = <List<CvFormAnswer>>[];
+
+  /// The reports taken, in order.
+  final reports = <({String formId, String reason, String? message})>[];
 
   /// The demo server, answering after [delay].
   FormPlayerApiDemo({this.delay = const Duration(milliseconds: 300)}) {
@@ -257,5 +298,21 @@ class FormPlayerApiDemo implements FormPlayerApi {
     return ApiFormAddEntryResult()
       ..entryId.v = 'demo_${entries.length}'
       ..formVersion.v = form.version.v;
+  }
+
+  @override
+  Future<void> report({
+    required String projectId,
+    required String formId,
+    required String uid,
+    required String reason,
+    String? message,
+  }) async {
+    await _wait();
+    var form = projectId == formPlayerDemoProjectId ? _form(formId) : null;
+    if (form == null) {
+      throw FormPlayerNotFoundException(projectId: projectId, formId: formId);
+    }
+    reports.add((formId: formId, reason: reason, message: message));
   }
 }

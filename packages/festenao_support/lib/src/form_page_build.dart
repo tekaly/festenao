@@ -34,20 +34,39 @@ Future<String> festenaoFormPageAppPath() async {
 /// [appPath] is the jaspr app of the page, [festenaoFormPageAppPath] by
 /// default; [folder] the folder of the page in the site, its base href
 /// ([festenaoFormPageFolder] by default).
+///
+/// The about screen of a form says [siteName] (the name of the app,
+/// `FormSpot`) and links to [adminUrl], where its organizer manages it
+/// (`{project}` and `{form}` standing for its ids,
+/// `https://formspotapp.web.app/form/{form}`): neither when null.
 Future<void> buildFestenaoFormPage({
   required String publicPath,
   required Uri api,
   required String app,
   String folder = festenaoFormPageFolder,
   String? appPath,
+  String? siteName,
+  String? adminUrl,
 }) async {
   appPath ??= await festenaoFormPageAppPath();
   if (!File(join(appPath, 'tool', 'build.dart')).existsSync()) {
     throw StateError('No page app in $appPath (tool/build.dart)');
   }
+  var build = [
+    'run',
+    'tool/build.dart',
+    '--api',
+    api.toString(),
+    '--app',
+    app,
+    '--base-href',
+    '/$folder/',
+    if (siteName != null) ...['--site-name', siteName],
+    if (adminUrl != null) ...['--admin', adminUrl],
+  ];
   await Shell(workingDirectory: appPath).run('''
 dart pub get
-dart run tool/build.dart --api ${shellArgument(api.toString())} --app ${shellArgument(app)} --base-href /$folder/
+dart ${shellArguments(build)}
 ''');
   var target = Directory(join(publicPath, folder));
   if (target.existsSync()) {

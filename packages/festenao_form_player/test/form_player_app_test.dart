@@ -6,10 +6,15 @@ import 'dart:async';
 
 import 'package:festenao_form/festenao_form.dart';
 import 'package:festenao_form_common/festenao_form_common.dart'
-    show ApiFormAddEntryResult, ApiFormGetResult, formAnswerErrorToApi;
+    show
+        ApiFormAddEntryResult,
+        ApiFormGetResult,
+        formAnswerErrorToApi,
+        formReportReasonSpam;
 import 'package:festenao_form_player/festenao_form_player.dart';
 import 'package:funi_ui/funi_ui_material.dart' show Locale, ValueKey;
 import 'package:funi_ui_jaspr/funi_ui_jaspr.dart';
+import 'package:jaspr/jaspr.dart' show DomComponent;
 import 'package:jaspr_test/jaspr_test.dart';
 
 const _projectId = 'p1';
@@ -135,6 +140,54 @@ class _FakeApi implements FormPlayerApi {
   }
 }
 
+/// A server that also takes the reports of its forms.
+class _ReportingApi extends _FakeApi implements FormPlayerReportApi {
+  final reports = <({String formId, String uid, String reason})>[];
+
+  /// The next reports that fail.
+  var failReports = 0;
+
+  @override
+  Future<void> report({
+    required String projectId,
+    required String formId,
+    required String uid,
+    required String reason,
+    String? message,
+  }) async {
+    if (failReports > 0) {
+      failReports--;
+      throw StateError('offline');
+    }
+    if (projectId != _projectId || !forms.containsKey(formId)) {
+      throw FormPlayerNotFoundException(projectId: projectId, formId: formId);
+    }
+    reports.add((formId: formId, uid: uid, reason: reason));
+  }
+}
+
+/// The radio list tile showing [text].
+Finder _radio(String text) => find
+    .ancestor(
+      of: find.text(text),
+      matching: find.byComponentPredicate(
+        (component) =>
+            component is DomComponent &&
+            component.attributes?['role'] == 'radio',
+      ),
+    )
+    .first;
+
+/// The href of the link showing [text].
+String? _href(String text) =>
+    (find
+                .ancestor(of: find.text(text), matching: find.tag('a'))
+                .evaluate()
+                .single
+                .component
+            as DomComponent)
+        .attributes?['href'];
+
 /// The button showing [text].
 Finder _button(String text) =>
     find.ancestor(of: find.text(text), matching: find.tag('button')).first;
@@ -147,6 +200,8 @@ Future<void> _pumpPage(
   FormPlayerApi api,
   String path, {
   FormPlayerLocal? local,
+  String? siteName,
+  String? adminUriTemplate,
 }) async {
   tester.pumpComponent(
     funiUiJaspr.component(
@@ -157,6 +212,8 @@ Future<void> _pumpPage(
         respondentId: _respondentId,
         locale: const Locale('fr'),
         local: local,
+        siteName: siteName,
+        adminUriTemplate: adminUriTemplate,
       ),
       location: Uri.parse(path),
       urlStrategy: FuniUrlStrategy.path,
@@ -297,6 +354,120 @@ void main() {
     await tester.pump();
     expect(find.text('Votre prénom *'), findsOneComponent);
   });
+  group('about', () {
+    const aboutLink = 'À propos de ce formulaire';
+    const back = 'Retour au formulaire';
+    const adminLink = 'Organisateur ? Gérer ce formulaire';
+
+    testComponents('the answers kept, back on the questions, the thank you', (
+      tester,
+    ) async {
+      var api = _FakeApi()..forms['remark'] = _remarkForm();
+      await _pumpPage(tester, api, '/$_projectId/remark', siteName: 'FormSpot');
+      await _settle(tester);
+      await tester.click(_button('Commencer'));
+      await tester.pump();
+      expect(find.text('Une remarque ?'), findsOneComponent);
+
+      await tester.click(_button(aboutLink));
+      await tester.pump();
+      expect(find.text('Une remarque ?'), findsNothing);
+      expect(find.textContaining('avec FormSpot'), findsOneComponent);
+      expect(
+        find.text('Ce que cette page garde sur votre appareil'),
+        findsOneComponent,
+      );
+      // No report (the api takes none), no organizer link (none given).
+      expect(find.text('Signaler ce formulaire'), findsNothing);
+      expect(find.text(adminLink), findsNothing);
+
+      await tester.click(_button(back));
+      await tester.pump();
+      // On the questions, not the start screen.
+      expect(find.text('Une remarque ?'), findsOneComponent);
+      expect(find.text('Commencer'), findsNothing);
+      await tester.click(_button('Suivant'));
+      await tester.pump();
+      await tester.click(_button('Envoyer'));
+      await _settle(tester);
+      expect(find.textContaining('Merci'), findsOneComponent);
+
+      await tester.click(_button(aboutLink));
+      await tester.pump();
+      await tester.click(_button(back));
+      await tester.pump();
+      // Still the thank you, sent once.
+      expect(find.textContaining('Merci'), findsOneComponent);
+      expect(find.text('Envoyer'), findsNothing);
+      expect(api.sent, hasLength(1));
+    });
+
+    testComponents('report: a reason, sent, a failure retried', (tester) async {
+      var api = _ReportingApi()
+        ..forms['remark'] = _remarkForm()
+        ..failReports = 1;
+      await _pumpPage(tester, api, '/$_projectId/remark');
+      await _settle(tester);
+      await tester.click(_button(aboutLink));
+      await tester.pump();
+      expect(find.text('Signaler ce formulaire'), findsOneComponent);
+      // The form unnamed by an app: no "with".
+      expect(find.textContaining('avec'), findsNothing);
+      await tester.click(_radio('Publicité ou spam'));
+      await tester.pump();
+      await tester.click(_button('Envoyer le signalement'));
+      await _settle(tester);
+      expect(
+        find.text("Le signalement n'a pas pu être envoyé. Réessayez."),
+        findsOneComponent,
+      );
+      expect(api.reports, isEmpty);
+      await tester.click(_button('Envoyer le signalement'));
+      await _settle(tester);
+      expect(
+        find.text('Merci : votre signalement est envoyé.'),
+        findsOneComponent,
+      );
+      expect(api.reports.single, (
+        formId: 'remark',
+        uid: _respondentId,
+        reason: formReportReasonSpam,
+      ));
+    });
+
+    testComponents('a missing form: no report, the organizer link', (
+      tester,
+    ) async {
+      await _pumpPage(
+        tester,
+        _ReportingApi(),
+        '/$_projectId/draft',
+        adminUriTemplate: 'https://forms.example.com/p/{project}/form/{form}',
+      );
+      await _settle(tester);
+      await tester.click(_button(aboutLink));
+      await tester.pump();
+      expect(find.text('Signaler ce formulaire'), findsNothing);
+      expect(
+        _href(adminLink),
+        'https://forms.example.com/p/$_projectId/form/draft',
+      );
+    });
+
+    testComponents('no about while loading, nor on an error', (tester) async {
+      var api = _FakeApi()
+        ..forms['remark'] = _remarkForm()
+        ..failGets = 1
+        ..holdGets = Completer<void>();
+      await _pumpPage(tester, api, '/$_projectId/remark');
+      expect(find.text(aboutLink), findsNothing);
+      api.holdGets!.complete();
+      await _settle(tester);
+      expect(find.textContaining("n'a pas pu être chargé"), findsOneComponent);
+      expect(find.text(aboutLink), findsNothing);
+    });
+  });
+
   group('kept on the device', () {
     late FormPlayerLocal local;
 
