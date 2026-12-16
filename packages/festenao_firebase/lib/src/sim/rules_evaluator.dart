@@ -5,6 +5,9 @@ import 'package:tekartik_firebase_firestore/firestore.dart';
 
 import '../rules/rules_builder.dart';
 import '../rules/rules_expression.dart';
+import '../rules/storage_rules_builder.dart';
+
+part 'storage_rules_evaluator.dart';
 
 /// An error raised while evaluating an expression (null dereference, unknown
 /// member, type mismatch...). An `allow` whose condition raises is false.
@@ -212,7 +215,12 @@ class RulesEvaluator {
     RulesRequest request,
     RulesDocumentReader reader,
   ) async {
-    var context = _EvalContext(this, request, reader);
+    var context = _EvalContext(
+      functions: _functions,
+      limit: request.multi ? multiAccessCallLimit : accessCallLimit,
+      globals: _firestoreGlobals(request),
+      reader: reader,
+    );
     var segments = request.path.split('/').where((s) => s.isNotEmpty).toList();
     var isList = request.method == RulesMethod.list;
     if (isList) {
@@ -235,102 +243,135 @@ class RulesEvaluator {
       if (isList) RulesUnbound.instance,
     ];
     var matches = <_MatchedBlock>[];
-    _collect(
+    _collectMatches(
       rules.documents,
       matchSegments,
       {'database': '(default)'},
       matches,
       root: true,
     );
-    var allowed = false;
-    for (var matched in matches) {
-      for (var item in matched.match.items) {
-        if (item is! RulesAllow || !item.appliesTo(request.method)) {
-          continue;
+    return _decide(context, matches, request.method);
+  }
+}
+
+/// Runs the allow statements of [matches] applying to [method] until one
+/// grants.
+Future<RulesDecision> _decide(
+  _EvalContext context,
+  List<_MatchedBlock> matches,
+  RulesMethod method,
+) async {
+  var allowed = false;
+  for (var matched in matches) {
+    for (var item in matched.match.items) {
+      if (item is! RulesAllow || !item.appliesTo(method)) {
+        continue;
+      }
+      var label =
+          '${matched.match.pattern} allow ${item.methods.map((m) => m.name).join(', ')}';
+      try {
+        var value = await context.eval(item.condition, matched.bindings);
+        if (value == true) {
+          context.trace.add('$label: true');
+          allowed = true;
+        } else {
+          context.trace.add('$label: $value');
         }
-        var label =
-            '${matched.match.pattern} allow ${item.methods.map((m) => m.name).join(', ')}';
-        try {
-          var value = await context.eval(item.condition, matched.bindings);
-          if (value == true) {
-            context.trace.add('$label: true');
-            allowed = true;
-          } else {
-            context.trace.add('$label: $value');
-          }
-        } on RulesEvalError catch (e) {
-          context.trace.add('$label: error ${e.message}');
-        }
-        if (allowed) {
-          break;
-        }
+      } on RulesEvalError catch (e) {
+        context.trace.add('$label: error ${e.message}');
       }
       if (allowed) {
         break;
       }
     }
-    return RulesDecision(
-      allowed: allowed,
-      trace: context.trace,
-      accessCalls: context.accessed.length,
-    );
+    if (allowed) {
+      break;
+    }
   }
+  return RulesDecision(
+    allowed: allowed,
+    trace: context.trace,
+    accessCalls: context.accessed.length,
+  );
+}
 
-  void _collect(
-    RulesMatch match,
-    List<Object> segments,
-    Map<String, Object?> bindings,
-    List<_MatchedBlock> out, {
-    bool root = false,
-  }) {
-    if (!root) {
-      var result = _matchPattern(match.pattern, segments);
-      if (result == null) {
-        return;
-      }
-      bindings = {...bindings, ...result.bindings};
-      segments = result.remaining;
+/// Collects in [out] the match blocks of [match] (and below) matching all of
+/// [segments], with their wildcard bindings.
+void _collectMatches(
+  RulesMatch match,
+  List<Object> segments,
+  Map<String, Object?> bindings,
+  List<_MatchedBlock> out, {
+  bool root = false,
+}) {
+  if (!root) {
+    var result = _matchPattern(match.pattern, segments);
+    if (result == null) {
+      return;
     }
-    if (segments.isEmpty) {
-      out.add(_MatchedBlock(match, bindings));
-    }
-    for (var item in match.items) {
-      if (item is RulesMatch) {
-        _collect(item, segments, bindings, out);
-      }
+    bindings = {...bindings, ...result.bindings};
+    segments = result.remaining;
+  }
+  if (segments.isEmpty) {
+    out.add(_MatchedBlock(match, bindings));
+  }
+  for (var item in match.items) {
+    if (item is RulesMatch) {
+      _collectMatches(item, segments, bindings, out);
     }
   }
+}
 
-  /// Matches [pattern] at the start of [segments].
-  _PatternResult? _matchPattern(
-    RulesPathPattern pattern,
-    List<Object> segments,
-  ) {
-    var bindings = <String, Object?>{};
-    var index = 0;
-    for (var patternSegment in pattern.segments) {
-      if (patternSegment.isRecursive) {
-        // Zero or more remaining segments.
-        var rest = segments.sublist(index);
-        if (rest.any((s) => s is RulesUnbound)) {
-          bindings[patternSegment.text] = RulesUnbound.instance;
-        } else {
-          bindings[patternSegment.text] = rest.join('/');
-        }
-        return _PatternResult(bindings, const []);
+/// Matches [pattern] at the start of [segments].
+_PatternResult? _matchPattern(RulesPathPattern pattern, List<Object> segments) {
+  var bindings = <String, Object?>{};
+  var index = 0;
+  for (var patternSegment in pattern.segments) {
+    if (patternSegment.isRecursive) {
+      // Zero or more remaining segments.
+      var rest = segments.sublist(index);
+      if (rest.any((s) => s is RulesUnbound)) {
+        bindings[patternSegment.text] = RulesUnbound.instance;
+      } else {
+        bindings[patternSegment.text] = rest.join('/');
       }
-      if (index >= segments.length) {
-        return null;
-      }
-      var segment = segments[index++];
-      if (patternSegment.isWildcard) {
-        bindings[patternSegment.text] = segment;
-      } else if (segment != patternSegment.text) {
-        return null;
-      }
+      return _PatternResult(bindings, const []);
     }
-    return _PatternResult(bindings, segments.sublist(index));
+    if (index >= segments.length) {
+      return null;
+    }
+    var segment = segments[index++];
+    if (patternSegment.isWildcard) {
+      bindings[patternSegment.text] = segment;
+    } else if (segment != patternSegment.text) {
+      return null;
+    }
   }
+  return _PatternResult(bindings, segments.sublist(index));
+}
+
+/// The globals of a firestore [request]: `request` and `resource`.
+Map<String, Object?> _firestoreGlobals(RulesRequest request) {
+  var auth = request.auth;
+  return {
+    'request': {
+      'auth': auth == null ? null : {'uid': auth.uid, 'token': auth.token},
+      'resource': request.requestResourceData == null
+          ? null
+          : RulesResourceValue(request.path, request.requestResourceData!),
+      'method': request.method.name,
+      'path': RulesPathValue([
+        'databases',
+        '(default)',
+        'documents',
+        ...request.path.split('/'),
+      ]),
+      'time': request.time,
+    },
+    'resource': request.resourceData == null
+        ? null
+        : RulesResourceValue(request.path, request.resourceData!),
+  };
 }
 
 class _PatternResult {
@@ -350,45 +391,39 @@ class _MatchedBlock {
 /// Sentinel for a variable declared but not bound (function param mismatch).
 const _missing = Object();
 
+/// The `firestore` service of the storage rules (`firestore.get()`).
+class _FirestoreServiceValue {
+  const _FirestoreServiceValue();
+
+  @override
+  String toString() => 'firestore';
+}
+
 class _EvalContext {
-  final RulesEvaluator evaluator;
-  final RulesRequest request;
-  final RulesDocumentReader reader;
+  /// The declared functions, by name.
+  final Map<String, RulesFunction> functions;
+
+  /// Max distinct documents accessed.
+  final int limit;
+
+  /// The global variables (`request`, `resource`, `firestore`...).
+  final Map<String, Object?> globals;
+
+  /// Reads the documents of `get()`/`exists()`, null when none can be read.
+  final RulesDocumentReader? reader;
   final trace = <String>[];
 
   /// Documents accessed so far (cache and limit).
   final accessed = <String, RulesResourceValue?>{};
 
-  _EvalContext(this.evaluator, this.request, this.reader);
+  _EvalContext({
+    required this.functions,
+    required this.limit,
+    required this.globals,
+    required this.reader,
+  });
 
-  int get _limit => request.multi
-      ? evaluator.multiAccessCallLimit
-      : evaluator.accessCallLimit;
-
-  late final Map<String, Object?> _globals = {
-    'request': _requestValue(),
-    'resource': request.resourceData == null
-        ? null
-        : RulesResourceValue(request.path, request.resourceData!),
-  };
-
-  Map<String, Object?> _requestValue() {
-    var auth = request.auth;
-    return {
-      'auth': auth == null ? null : {'uid': auth.uid, 'token': auth.token},
-      'resource': request.requestResourceData == null
-          ? null
-          : RulesResourceValue(request.path, request.requestResourceData!),
-      'method': request.method.name,
-      'path': RulesPathValue([
-        'databases',
-        '(default)',
-        'documents',
-        ...request.path.split('/'),
-      ]),
-      'time': request.time,
-    };
-  }
+  int get _limit => limit;
 
   Future<RulesResourceValue?> _access(Object? pathValue) async {
     if (pathValue is! RulesPathValue) {
@@ -402,6 +437,10 @@ class _EvalContext {
       throw RulesEvalError(
         'Too many document access calls (limit $_limit) accessing $path',
       );
+    }
+    var reader = this.reader;
+    if (reader == null) {
+      throw RulesEvalError('No document reader to access $path');
     }
     var data = await reader.read(path);
     var value = data == null ? null : RulesResourceValue(path, data);
@@ -427,6 +466,15 @@ class _EvalContext {
         var args = <Object?>[];
         for (var arg in expr.args) {
           args.add(await eval(arg, scope));
+        }
+        if (target is _FirestoreServiceValue) {
+          switch (expr.method) {
+            case 'get':
+              return _access(args.single);
+            case 'exists':
+              return (await _access(args.single)) != null;
+          }
+          throw RulesEvalError('Unknown firestore method ${expr.method}');
         }
         return _methodCall(target, expr.method, args);
       case RulesCall():
@@ -511,8 +559,8 @@ class _EvalContext {
       }
       return value;
     }
-    if (_globals.containsKey(name)) {
-      return _globals[name];
+    if (globals.containsKey(name)) {
+      return globals[name];
     }
     throw RulesEvalError('Unknown variable $name');
   }
@@ -532,6 +580,13 @@ class _EvalContext {
           return target.name;
       }
       throw RulesEvalError('Unknown resource member $name');
+    }
+    if (target is StorageRulesObject) {
+      var members = target._members;
+      if (members.containsKey(name)) {
+        return members[name];
+      }
+      throw RulesEvalError('Unknown storage object member $name');
     }
     if (target is Map) {
       if (target.containsKey(name)) {
@@ -745,7 +800,7 @@ class _EvalContext {
       case 'duration':
         throw RulesEvalError('${call.name} namespace not supported');
     }
-    var function = evaluator._functions[call.name];
+    var function = functions[call.name];
     if (function == null) {
       throw RulesEvalError('Unknown function ${call.name}');
     }

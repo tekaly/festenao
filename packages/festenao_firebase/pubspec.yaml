@@ -54,6 +54,10 @@ dependencies:
     git:
       url: https://github.com/tekartik/firebase_rest.dart
       path: firestore_rest
+  tekartik_firebase_storage_rest:
+    git:
+      url: https://github.com/tekartik/firebase_rest.dart
+      path: storage_rest
   dev_build: ">=1.1.8+2"
   tkcms_common:
     git:

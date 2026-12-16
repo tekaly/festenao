@@ -1,18 +1,39 @@
 import 'rules_builder.dart';
 import 'rules_expression.dart';
+import 'storage_rules_builder.dart';
 
 /// Writes [rules] as a firestore rules file.
-String rulesToText(FirestoreRules rules) {
+String rulesToText(FirestoreRules rules) => _rulesFileToText(
+  rulesVersion: rules.rulesVersion,
+  headerComments: rules.headerComments,
+  service: 'cloud.firestore',
+  root: rules.documents,
+);
+
+/// Writes [rules] as a storage rules file.
+String storageRulesToText(StorageRules rules) => _rulesFileToText(
+  rulesVersion: rules.rulesVersion,
+  headerComments: rules.headerComments,
+  service: 'firebase.storage',
+  root: rules.objects,
+);
+
+String _rulesFileToText({
+  required String rulesVersion,
+  required List<String> headerComments,
+  required String service,
+  required RulesMatch root,
+}) {
   var sb = StringBuffer();
-  sb.writeln("rules_version = '${rules.rulesVersion}';");
-  if (rules.headerComments.isNotEmpty) {
+  sb.writeln("rules_version = '$rulesVersion';");
+  if (headerComments.isNotEmpty) {
     sb.writeln();
-    for (var comment in rules.headerComments) {
+    for (var comment in headerComments) {
       _writeComment(sb, comment, '');
     }
   }
-  sb.writeln('service cloud.firestore {');
-  _writeMatch(sb, rules.documents, '  ');
+  sb.writeln('service $service {');
+  _writeMatch(sb, root, '  ');
   sb.writeln('}');
   return sb.toString();
 }

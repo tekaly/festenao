@@ -184,6 +184,42 @@ No custom claims were needed to bypass the rules: the emulator accepts the
 simulator hands out the unwrapped firestore. Custom claims are supported for
 what they are for, `request.auth.token.<claim>` conditions.
 
+## Storage rules
+
+The same builder writes a `storage.rules` file (`service firebase.storage`),
+evaluated by a storage simulator and by the storage emulator:
+
+```dart
+import 'package:festenao_firebase/storage_rules.dart';
+import 'package:festenao_firebase/storage_rules_test_runner.dart';
+
+StorageRules publicGetRules() {
+  var rules = StorageRules()..denyAll();
+  // A public file: read by anyone, one known file at a time.
+  rules.match('/{top}/{topId}/public/get/{path=**}', (m) {
+    m.allow([RulesMethod.get], true);
+  });
+  return rules;
+}
+
+void main() {
+  print(publicGetRules().toRulesText()); // the storage.rules file
+}
+```
+
+- `storage_rules.dart`: `StorageRules` (its `objects` match is
+  `/b/{bucket}/o`), `storageBucket`, `firestoreGet`/`firestoreExists`
+  (`firestore.get()` of a document, two calls per request at most).
+- `storage_rules_sim.dart`: `StorageRulesEvaluator`, `StorageRulesRequest`,
+  `StorageRulesObject` (`request.resource`, `resource`).
+- `storage_rules_emulator.dart`: `StorageRulesEmulator` (storage and auth
+  emulators, a `demo-` project, `loadRules`, users, `ownerStorage()`).
+- `storage_rules_test_runner.dart`: `StorageRulesTestContext` (`seed`,
+  `canGet`, `canList`, `canCreate`, `canUpdate`, `canDelete`,
+  `signInOrUp`), on the simulator (`StorageRulesSimTestContext`) or the
+  emulator (`StorageRulesEmulatorTestContext.create`): one suite, both
+  backends, as for the firestore rules.
+
 ## Tests
 
 - `test/rules_writer_test.dart`, `test/rules_sim_test.dart`: unit tests.
