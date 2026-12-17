@@ -301,5 +301,40 @@ void main() {
         '/fonts/poppins-regular.woff2',
       );
     });
+
+    testServer('stylesheet after the tags of the page', (tester) async {
+      var css = join(dir.path, 'site.css');
+      File(css).writeAsStringSync('body{margin:0}');
+      tester.pumpComponent(
+        siteDocument(
+          title: 'Example',
+          cssPath: css,
+          cssAfterHead: true,
+          body: const div([
+            SiteHead(
+              SiteHeadData(
+                lang: SiteLang.en,
+                siteName: 'Example',
+                title: 'Example page',
+                description: 'An example.',
+                image: SiteImage(
+                  url: '$_url/og/en.png',
+                  width: 1200,
+                  height: 630,
+                  alt: 'Example',
+                ),
+              ),
+            ),
+          ]),
+        ),
+      );
+      var html = (await tester.request('/')).body;
+      var style = html.indexOf('<style>');
+      expect(html.indexOf('<style', style + 1), -1, reason: 'one stylesheet');
+      for (var tag in ['<title>', 'og:title', 'og:image"']) {
+        expect(html.indexOf(tag), inInclusiveRange(0, style), reason: tag);
+      }
+      expect(html.indexOf('body{margin:0}'), greaterThan(style));
+    });
   });
 }

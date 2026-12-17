@@ -94,7 +94,11 @@ class HomePage extends StatelessComponent {
   `dart:io`. Paths are relative to the site package, the current directory
   of `jaspr build`, `jaspr serve` and the tests.
 * `siteDocument` inlines `styles/site.css` by default (`cssPath: null` for
-  none) and preloads the given font urls.
+  none) and preloads the given font urls. With `cssAfterHead: true` the
+  stylesheet goes after the title and share tags, written by the page's
+  `SiteHead` (`SiteInlineCss`): a WhatsApp link preview showed only the
+  address while they sat after 15 KB of css (2026-12-17).
+  Every page then needs a `SiteHead`.
 
 ### What not to put here
 

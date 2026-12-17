@@ -79,7 +79,26 @@ class SiteHeadData {
 Component _property(String property, String content) =>
     meta(attributes: {'property': property}, content: content);
 
-/// The head of a page from [data], merged by jaspr into the document head.
+/// The stylesheet of the site, written by [SiteHead] after its tags
+/// (`siteDocument(cssAfterHead: true)` provides it).
+class SiteInlineCss extends InheritedComponent {
+  /// The css, inlined.
+  final String css;
+
+  /// The stylesheet [css] for the [SiteHead] below.
+  const SiteInlineCss({required this.css, required super.child, super.key});
+
+  /// The stylesheet above [context], if any.
+  static String? maybeOf(BuildContext context) =>
+      context.dependOnInheritedComponentOfExactType<SiteInlineCss>()?.css;
+
+  @override
+  bool updateShouldNotify(SiteInlineCss oldComponent) =>
+      css != oldComponent.css;
+}
+
+/// The head of a page from [data], merged by jaspr into the document head,
+/// then the stylesheet of [SiteInlineCss] if any.
 class SiteHead extends StatelessComponent {
   /// What the head says.
   final SiteHeadData data;
@@ -137,6 +156,8 @@ class SiteHead extends StatelessComponent {
             if (alternate != lang)
               _property('og:locale:alternate', alternate.ogLocale),
         if (data.jsonLd case var jsonLd?) jsonLdScript(jsonLd),
+        if (SiteInlineCss.maybeOf(context) case var css?)
+          Component.element(tag: 'style', children: [RawText(css)]),
       ],
     );
   }

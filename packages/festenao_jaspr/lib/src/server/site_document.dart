@@ -4,6 +4,8 @@ import 'package:jaspr/dom.dart';
 import 'package:jaspr/server.dart';
 import 'package:markdown/markdown.dart' show markdownToHtml;
 
+import '../site_head.dart';
+
 /// The html of the markdown file at [path], relative to the site package
 /// (the current directory of `jaspr build`, `jaspr serve` and the tests).
 String markdownFileHtml(String path) =>
@@ -29,6 +31,11 @@ class MarkdownFile extends StatelessComponent {
 /// The document of every page of a static site: theme color, color scheme,
 /// [head] (icons...), preloaded fonts, the stylesheet at [cssPath] inlined
 /// (the first paint needs no second request), then [body] (the router).
+///
+/// [cssAfterHead]: the stylesheet goes after the tags of the page instead,
+/// written by its [SiteHead] (title, description, share tags first): a
+/// crawler that reads only the start of a page (WhatsApp's link preview)
+/// finds them before the css. Every page must then have a [SiteHead].
 Component siteDocument({
   required String title,
   required Component body,
@@ -37,6 +44,7 @@ Component siteDocument({
   List<String> preloadFonts = const [],
   String? cssPath = 'styles/site.css',
   List<Component> head = const [],
+  bool cssAfterHead = false,
 }) => Document(
   title: title,
   head: [
@@ -51,11 +59,13 @@ Component siteDocument({
         type: 'font/woff2',
         attributes: const {'crossorigin': ''},
       ),
-    if (cssPath != null)
+    if (cssPath != null && !cssAfterHead)
       Component.element(
         tag: 'style',
         children: [RawText(File(cssPath).readAsStringSync())],
       ),
   ],
-  body: body,
+  body: cssPath != null && cssAfterHead
+      ? SiteInlineCss(css: File(cssPath).readAsStringSync(), child: body)
+      : body,
 );
