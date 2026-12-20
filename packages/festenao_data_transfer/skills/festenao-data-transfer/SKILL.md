@@ -7,6 +7,8 @@ description: >-
   (files, text, uris, links, images, filesWithExtension, expandFolders),
   DataTransferFile (name, path, mimeType, isDirectory, isImage, listFiles,
   readAsBytes, fromBytes), DataTransferClipboard (read, onPaste),
+  DataTransferClipboardWriter (writeText, writeImage as a PNG,
+  canWriteImage),
   DataTransferDropZone (onDrop, onDragging), DataTransferFilePicker
   (pick), their memory versions for tests, the mime type helpers
   (dataTransferMimeTypeFromName, dataTransferMimeTypeFromBytes) and
@@ -97,6 +99,31 @@ Future<void> onTransfer(DataTransferContent content) async {
 * `dispose()` stops listening. The owner of the clipboard disposes of it
   (a runner app), not the widgets listening to it.
 
+### Writing the clipboard: DataTransferClipboardWriter
+
+A separate interface, implemented by the clipboards of the platforms
+(`DataTransferClipboardFlutter`, `DataTransferClipboardWeb`, also
+`DataTransferClipboardWriterWeb` alone) and the memory one.
+
+* `writeText(text)`.
+* `writeImage(Future<Uint8List> bytes)`: the image as a PNG (any image
+  the platform decodes), so that it pastes as an image in a chat or a
+  document. Pass the read of the image unawaited, from the tap itself:
+  a browser writes the clipboard during a user action only, and Safari
+  keeps that action for a write started at once whose content comes
+  later. Throws when not written (refused, not an image, the read
+  failed).
+* `canWriteImage`: false where the platform cannot (a browser without
+  `ClipboardItem`, Linux without `wl-copy` or `xclip`): offer to save
+  the image instead.
+
+```dart
+if (writer.canWriteImage) {
+  // No await before: the read goes along with the write.
+  await writer.writeImage(file.readAsBytes());
+}
+```
+
 ### The drop zone: DataTransferDropZone
 
 * `onDrop` (never empty) and `onDragging` (true when a drag enters, false
@@ -115,8 +142,10 @@ Future<void> onTransfer(DataTransferContent content) async {
 
 ### Tests
 
-* `DataTransferClipboardMemory(content:)`: `read()` answers `content`,
-  `paste([content])` sends a paste.
+* `DataTransferClipboardMemory(content:, canWriteImage:)`: `read()`
+  answers `content`, `paste([content])` sends a paste; `writeText` and
+  `writeImage` replace `content` (an image as a file `image.<ext>`, its
+  bytes as given), `canWriteImage: false` refuses images.
 * `DataTransferDropZoneMemory`: `drag(true)`, `drop(content)` (the drag
   ends first).
 * `DataTransferFilePickerMemory`: `toPick` (the answers, first first),

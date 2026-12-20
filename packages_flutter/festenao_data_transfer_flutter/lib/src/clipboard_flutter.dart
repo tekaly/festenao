@@ -6,6 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:pasteboard/pasteboard.dart';
 
+import 'clipboard_writer_stub.dart'
+    if (dart.library.js_interop) 'clipboard_writer_web.dart'
+    if (dart.library.io) 'clipboard_writer_io.dart';
 import 'data_transfer_xfile.dart';
 
 /// Reads the parts of the clipboard, each read may fail (no clipboard in a
@@ -36,6 +39,31 @@ Future<List<String>> _pasteboardFiles() => Pasteboard.files();
 Future<String?> _flutterText() async =>
     (await Clipboard.getData(Clipboard.kTextPlain))?.text;
 
+/// Writes the parts of the clipboard: Flutter's text, the image of the
+/// platform by default (pasteboard on Android, iOS, macOS and Windows;
+/// `wl-copy` or `xclip` on Linux; `navigator.clipboard` on the web).
+class DataTransferClipboardWriters {
+  /// The writers, the platform's for the ones not given.
+  const DataTransferClipboardWriters({
+    this.text = _flutterWriteText,
+    this.image = platformWriteImage,
+    this.canWriteImage = platformCanWriteImage,
+  });
+
+  /// Writes a text.
+  final Future<void> Function(String text) text;
+
+  /// Writes an image, as a PNG (see
+  /// [DataTransferClipboardWriter.writeImage]).
+  final Future<void> Function(Future<Uint8List> bytes) image;
+
+  /// Whether [image] can write here.
+  final bool Function() canWriteImage;
+}
+
+Future<void> _flutterWriteText(String text) =>
+    Clipboard.setData(ClipboardData(text: text));
+
 Future<T?> _tryRead<T>(Future<T> Function() read) async {
   try {
     return await read();
@@ -54,14 +82,32 @@ Future<T?> _tryRead<T>(Future<T> Function() read) async {
 /// once, high in the app, and call [dispose] when done. In a browser,
 /// reading an image asks the user first (`navigator.clipboard`), and copied
 /// files are not readable.
-class DataTransferClipboardFlutter implements DataTransferClipboard {
-  /// Creates the clipboard; [readers] replaces the platform in tests.
+///
+/// Written, it puts a text (Flutter's `Clipboard`) or an image as a PNG
+/// (see [DataTransferClipboardWriters]): a copy needs no [dispose].
+class DataTransferClipboardFlutter
+    implements DataTransferClipboard, DataTransferClipboardWriter {
+  /// Creates the clipboard; [readers] and [writers] replace the platform
+  /// in tests.
   DataTransferClipboardFlutter({
     this.readers = const DataTransferClipboardReaders(),
+    this.writers = const DataTransferClipboardWriters(),
   });
 
   /// The readers of the parts of the clipboard.
   final DataTransferClipboardReaders readers;
+
+  /// The writers of the parts of the clipboard.
+  final DataTransferClipboardWriters writers;
+
+  @override
+  Future<void> writeText(String text) => writers.text(text);
+
+  @override
+  bool get canWriteImage => writers.canWriteImage();
+
+  @override
+  Future<void> writeImage(Future<Uint8List> bytes) => writers.image(bytes);
 
   late final _pastes = StreamController<DataTransferContent>.broadcast(
     onListen: () => HardwareKeyboard.instance.addHandler(_onKey),

@@ -124,6 +124,68 @@ void main() {
     expect(content, isA<DataTransferContent>());
   });
 
+  group('clipboard writer', () {
+    const writer = DataTransferClipboardWriterWeb();
+    final pngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+    /// An image of 3 x 2 pixels encoded by the browser as [type].
+    Future<Uint8List> canvasImage(String type) async {
+      var canvas = web.OffscreenCanvas(3, 2);
+      (canvas.getContext('2d')! as web.OffscreenCanvasRenderingContext2D)
+        ..fillStyle = 'red'.toJS
+        ..fillRect(0, 0, 3, 2);
+      var blob = await canvas
+          .convertToBlob(web.ImageEncodeOptions(type: type))
+          .toDart;
+      return (await blob.arrayBuffer().toDart).toDart.asUint8List();
+    }
+
+    test('images in this browser', () {
+      expect(writer.canWriteImage, isTrue);
+      expect(DataTransferClipboardWeb().canWriteImage, isTrue);
+    });
+
+    test('a JPEG made a PNG, a PNG kept', () async {
+      var jpeg = await canvasImage('image/jpeg');
+      expect(dataTransferMimeTypeFromBytes(jpeg), 'image/jpeg');
+      var png = await dataTransferWebImageToPng(jpeg);
+      expect(png.sublist(0, 8), pngSignature);
+      var bitmap = await web.window
+          .createImageBitmap(
+            web.Blob(
+              <web.BlobPart>[png.toJS].toJS,
+              web.BlobPropertyBag(type: 'image/png'),
+            ),
+          )
+          .toDart;
+      expect([bitmap.width, bitmap.height], [3, 2]);
+      bitmap.close();
+
+      expect(identical(await dataTransferWebImageToPng(png), png), isTrue);
+      await expectLater(
+        dataTransferWebImageToPng(Uint8List.fromList('hello'.codeUnits)),
+        throwsArgumentError,
+      );
+    });
+
+    test('an image that fails: its own error', () async {
+      // Headless and not focused, the write itself is refused too: the
+      // error is the image's.
+      await expectLater(
+        writer
+            .writeImage(Future.error(StateError('missing')))
+            .timeout(const Duration(seconds: 10)),
+        throwsStateError,
+      );
+      await expectLater(
+        writer
+            .writeImage(Future.value(Uint8List.fromList('hello'.codeUnits)))
+            .timeout(const Duration(seconds: 10)),
+        throwsArgumentError,
+      );
+    });
+  });
+
   test('drop zone', () async {
     var zone = web.HTMLDivElement();
     var child = web.HTMLDivElement();

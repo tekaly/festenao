@@ -5,6 +5,8 @@ The browser versions of the interfaces of
 jaspr page, a funi app run by jaspr, a plain web app):
 
 * `DataTransferClipboardWeb`: the paste events of a page,
+  `navigator.clipboard`, read and written;
+* `DataTransferClipboardWriterWeb`: a text, or an image as a PNG, in
   `navigator.clipboard`;
 * `DataTransferDropZoneWeb`: the drags over an element or the whole page,
   dropped folders listed;

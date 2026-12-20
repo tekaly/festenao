@@ -1,8 +1,9 @@
 # festenao_data_transfer
 
 What a drop, a paste or a file picker gives (files, folders, images, links,
-text) as one pure Dart model, and the clipboard, a drop zone and a file
-picker as interfaces, with their memory versions for tests.
+text) as one pure Dart model, and the clipboard (read, and written: a
+text, an image), a drop zone and a file picker as interfaces, with their
+memory versions for tests.
 
 The platform versions implement them:
 

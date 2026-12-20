@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:cross_file/cross_file.dart';
 import 'package:festenao_data_transfer/data_transfer.dart';
 import 'package:festenao_data_transfer_flutter/data_transfer_flutter.dart';
+import 'package:festenao_data_transfer_flutter/src/clipboard_writer_io.dart'
+    show clipboardImagePng, linuxClipboardImageScript;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -224,6 +226,88 @@ void main() {
       // cancel answers a future of the root zone: not in the fake async one.
       await tester.runAsync(subscription.cancel);
       clipboard.dispose();
+    });
+
+    test('written: the writers given', () async {
+      var texts = <String>[];
+      var images = <Uint8List>[];
+      DataTransferClipboardWriter clipboard = DataTransferClipboardFlutter(
+        writers: DataTransferClipboardWriters(
+          text: (text) async => texts.add(text),
+          image: (bytes) async => images.add(await bytes),
+          canWriteImage: () => true,
+        ),
+      );
+      await clipboard.writeText('copied');
+      await clipboard.writeImage(Future.value(_png));
+      expect(texts, ['copied']);
+      expect(images, [_png]);
+      expect(clipboard.canWriteImage, isTrue);
+      expect(
+        DataTransferClipboardFlutter(
+          writers: DataTransferClipboardWriters(canWriteImage: () => false),
+        ).canWriteImage,
+        isFalse,
+      );
+    });
+
+    test('Linux: wl-copy under Wayland, else xclip under X11', () {
+      String? Function(String) found(List<String> commands) =>
+          (command) => commands.contains(command) ? '/usr/bin/$command' : null;
+      var wayland = {'WAYLAND_DISPLAY': 'wayland-0', 'DISPLAY': ':0'};
+      expect(
+        linuxClipboardImageScript(
+          environment: wayland,
+          which: found(['wl-copy', 'xclip']),
+        ),
+        startsWith('exec wl-copy --type image/png < "\$1" '),
+      );
+      // XWayland: xclip still reaches the clipboard.
+      expect(
+        linuxClipboardImageScript(
+          environment: wayland,
+          which: found(['xclip']),
+        ),
+        startsWith('exec xclip -selection clipboard -t image/png -i "\$1" '),
+      );
+      expect(
+        linuxClipboardImageScript(
+          environment: {'DISPLAY': ':0'},
+          which: found(['wl-copy']),
+        ),
+        isNull,
+      );
+      expect(
+        linuxClipboardImageScript(environment: {}, which: found(['xclip'])),
+        isNull,
+      );
+      // The output away from our pipes, the process left serving.
+      expect(
+        linuxClipboardImageScript(
+          environment: wayland,
+          which: found(['wl-copy']),
+        ),
+        endsWith('> /dev/null 2>&1'),
+      );
+    });
+
+    testWidgets('an image made a PNG', (tester) async {
+      // A GIF of 1 x 1 pixel.
+      var gif = Uint8List.fromList([
+        ...'GIF89a'.codeUnits,
+        1, 0, 1, 0, 0x80, 0, 0, 0xFF, 0xFF, 0xFF, 0, 0, 0, //
+        0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0, 0x3B,
+      ]);
+      await tester.runAsync(() async {
+        var png = await clipboardImagePng(gif);
+        expect(png.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
+        expect(dataTransferMimeTypeFromBytes(png), 'image/png');
+        expect(identical(await clipboardImagePng(png), png), isTrue);
+        await expectLater(
+          clipboardImagePng(Uint8List.fromList('hello'.codeUnits)),
+          throwsArgumentError,
+        );
+      });
     });
   });
 }

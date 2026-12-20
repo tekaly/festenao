@@ -4,7 +4,7 @@ description: >-
   text, links), and the clipboard, a drop zone and a file picker as
   interfaces, in pure Dart (no Flutter, no jaspr, no dart:io, no dart:html):
   the Flutter and web versions implement them.
-version: 0.1.0
+version: 0.1.1
 publish_to: none
 
 resolution: workspace

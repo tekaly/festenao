@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:festenao_data_transfer/data_transfer.dart';
 import 'package:web/web.dart' as web;
 
+import 'clipboard_writer_web.dart';
+
 /// A [DataTransferFile] over a browser's `File` (dropped, pasted, picked).
 class DataTransferWebFile extends DataTransferFile {
   /// Wraps [file]; [isDirectory] for a folder dropped (it has no bytes),
@@ -190,11 +192,13 @@ bool dataTransferIsTextField(web.EventTarget? target) {
 
 /// The clipboard of a page: [onPaste] follows the `paste` events of
 /// [target] (the document by default: Ctrl+V, Cmd+V, the Paste of a menu),
-/// [read] asks `navigator.clipboard` (the browser may ask the user first).
+/// [read] asks `navigator.clipboard` (the browser may ask the user first);
+/// written as [DataTransferClipboardWriterWeb] does.
 ///
 /// A paste in a text field with no file stays the field's (not reported);
 /// a paste reported is not pasted in the page (`preventDefault`).
-class DataTransferClipboardWeb implements DataTransferClipboard {
+class DataTransferClipboardWeb
+    implements DataTransferClipboard, DataTransferClipboardWriter {
   /// Creates the clipboard of the paste events of [target] (the document
   /// when null).
   DataTransferClipboardWeb({web.EventTarget? target})
@@ -276,6 +280,17 @@ class DataTransferClipboardWeb implements DataTransferClipboard {
       return DataTransferContent.empty;
     }
   }
+
+  static const _writer = DataTransferClipboardWriterWeb();
+
+  @override
+  Future<void> writeText(String text) => _writer.writeText(text);
+
+  @override
+  bool get canWriteImage => _writer.canWriteImage;
+
+  @override
+  Future<void> writeImage(Future<Uint8List> bytes) => _writer.writeImage(bytes);
 
   @override
   void dispose() {

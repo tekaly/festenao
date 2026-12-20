@@ -7,7 +7,9 @@ description: >-
   onDrop with a DataTransferContent, links dragged from a browser),
   DataTransferClipboardFlutter (pasteboard: an image copied, files copied
   in a file manager, text; Ctrl+V and Cmd+V outside the text fields,
-  DataTransferClipboardReaders for tests), DataTransferFilePickerFlutter
+  DataTransferClipboardReaders for tests; written: a text, an image as a
+  PNG, wl-copy or xclip on Linux, DataTransferClipboardWriters for
+  tests), DataTransferFilePickerFlutter
   (file_selector), DataTransferXFile and dataTransferContentFromDrop. The
   interfaces are festenao_data_transfer's.
 ---
@@ -15,8 +17,8 @@ description: >-
 # festenao_data_transfer_flutter: drop, paste and pick in Flutter
 
 The Flutter versions of `festenao_data_transfer`: a drop target widget
-(desktop_drop), the clipboard of the system (pasteboard) and a file picker
-(file_selector). They give the pure Dart `DataTransferContent` and
+(desktop_drop), the clipboard of the system, read and written
+(pasteboard), and a file picker (file_selector). They give the pure Dart `DataTransferContent` and
 `DataTransferFile`, so the code handling a transfer is the same as on the
 web.
 
@@ -46,12 +48,12 @@ Widget build(BuildContext context) => DataTransferDropTarget(
       git:
         url: https://github.com/tekaly/festenao
         path: packages/festenao_data_transfer
-      version: ">=0.1.0"
+      version: ">=0.1.1"
     festenao_data_transfer_flutter:
       git:
         url: https://github.com/tekaly/festenao
         path: packages_flutter/festenao_data_transfer_flutter
-      version: ">=0.1.0"
+      version: ">=0.1.1"
   ```
 * It brings desktop_drop (0.8, with cross_file 0.3, the one
   file_selector takes), pasteboard and file_selector: their native parts
@@ -78,6 +80,28 @@ Widget build(BuildContext context) => DataTransferDropTarget(
 * `DataTransferClipboardReaders(image:, files:, text:)` replaces the
   pasteboard readers (tests, a platform without pasteboard).
 * `dispose()` removes the keyboard handler.
+
+### Copy: the same clipboard, a DataTransferClipboardWriter
+
+* `writeText(text)`: Flutter's `Clipboard`.
+* `writeImage(bytes)`: the image made a PNG (Flutter decodes and
+  encodes it), then:
+  * Android, iOS, macOS, Windows: pasteboard. On Android, pasteboard
+    shares a file: the app declares its `FileProvider`
+    (`${applicationId}.provider`), see pasteboard's README.
+  * Linux (pasteboard does not write images there): `wl-copy` under
+    Wayland, else `xclip` under X11, started from an `Isolate.run`.
+    Both leave a process serving the clipboard, its output sent to
+    `/dev/null`.
+  * The web: festenao_data_transfer_web's
+    `DataTransferClipboardWriterWeb` (a `ClipboardItem`, the image
+    coming later): call it from the tap, the read unawaited.
+* `canWriteImage`: false on Linux without `wl-copy` or `xclip`, in a
+  browser without `ClipboardItem`.
+* A writer only needs no `dispose()` (no keyboard handler until
+  `onPaste` is listened to).
+* `DataTransferClipboardWriters(text:, image:, canWriteImage:)`
+  replaces the platform writers (tests).
 
 ### Pick: DataTransferFilePickerFlutter
 

@@ -4,7 +4,7 @@ description: >-
   only (no Flutter, no jaspr): the paste events of a page and
   navigator.clipboard, a drop zone on an element (dropped folders listed), a
   file input, the browser's File.
-version: 0.1.0
+version: 0.1.1
 publish_to: none
 
 resolution: workspace
@@ -17,7 +17,7 @@ dependencies:
     git:
       url: https://github.com/tekaly/festenao
       path: packages/festenao_data_transfer
-    version: ">=0.1.0"
+    version: ">=0.1.1"
 
 dev_dependencies:
   test: ">=1.31.0"

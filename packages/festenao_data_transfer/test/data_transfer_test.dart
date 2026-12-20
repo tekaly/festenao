@@ -165,6 +165,43 @@ void main() {
       await subscription.cancel();
       clipboard.dispose();
     });
+
+    test('memory written: a text, an image, read back', () async {
+      DataTransferClipboardWriter clipboard = DataTransferClipboardMemory();
+      var memory = clipboard as DataTransferClipboardMemory;
+      await clipboard.writeText('copied');
+      expect((await memory.read()).text, 'copied');
+
+      expect(clipboard.canWriteImage, isTrue);
+      var jpeg = _bytes([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3]);
+      await clipboard.writeImage(Future.value(jpeg));
+      var read = await memory.read();
+      expect(read.text, isNull);
+      expect(read.images.single.name, 'image.jpg');
+      expect(read.images.single.mimeType, 'image/jpeg');
+      expect(await read.images.single.readAsBytes(), jpeg);
+
+      // Not an image, a failed read: the clipboard keeps the image.
+      await expectLater(
+        clipboard.writeImage(Future.value(_bytes('hello'.codeUnits))),
+        throwsArgumentError,
+      );
+      await expectLater(
+        clipboard.writeImage(Future.error(StateError('missing'))),
+        throwsStateError,
+      );
+      expect((await memory.read()).images.single.name, 'image.jpg');
+    });
+
+    test('memory without images', () async {
+      var clipboard = DataTransferClipboardMemory(canWriteImage: false);
+      var png = _bytes([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+      await expectLater(
+        clipboard.writeImage(Future.value(png)),
+        throwsUnsupportedError,
+      );
+      expect((await clipboard.read()).isEmpty, isTrue);
+    });
   });
 
   group('folders', () {

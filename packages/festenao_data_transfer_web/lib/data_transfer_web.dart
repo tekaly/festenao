@@ -2,6 +2,8 @@
 /// package:web only: usable from a jaspr or a funi page, a plain web app.
 library;
 
+export 'src/clipboard_writer_web.dart'
+    show DataTransferClipboardWriterWeb, dataTransferWebImageToPng;
 export 'src/data_transfer_web.dart'
     show
         DataTransferClipboardWeb,

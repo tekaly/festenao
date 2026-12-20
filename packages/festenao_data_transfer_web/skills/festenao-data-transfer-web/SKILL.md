@@ -4,7 +4,9 @@ description: >-
   Use when a web page (jaspr, a funi app run by jaspr, plain package:web)
   takes files, folders, images, links or text pasted, dropped or picked,
   with festenao_data_transfer_web: DataTransferClipboardWeb (the paste
-  events of the page, navigator.clipboard), DataTransferDropZoneWeb (the
+  events of the page, navigator.clipboard; written: a text, an image as a
+  PNG in a ClipboardItem, DataTransferClipboardWriterWeb,
+  dataTransferWebImageToPng), DataTransferDropZoneWeb (the
   drags over an element or the document, preventDefault, folders),
   DataTransferFilePickerWeb (a file input, accept, multiple, cancel),
   DataTransferWebFile and dataTransferContentFromBrowser (a DataTransfer
@@ -44,12 +46,12 @@ void main() {
       git:
         url: https://github.com/tekaly/festenao
         path: packages/festenao_data_transfer
-      version: ">=0.1.0"
+      version: ">=0.1.1"
     festenao_data_transfer_web:
       git:
         url: https://github.com/tekaly/festenao
         path: packages/festenao_data_transfer_web
-      version: ">=0.1.0"
+      version: ">=0.1.1"
   ```
 * `import 'package:festenao_data_transfer_web/data_transfer_web.dart';`:
   it imports `package:web`, so only code compiled for the browser imports
@@ -65,6 +67,22 @@ void main() {
   `readText()`: the browser may ask the user, refuses without a focused
   page; never throws, `DataTransferContent.empty` then. Prefer `onPaste`
   (Ctrl+V needs no permission) and keep a Paste button as an extra.
+
+### Copy: DataTransferClipboardWriterWeb
+
+* `const DataTransferClipboardWriterWeb()` (`DataTransferClipboardWeb`
+  writes the same way): `writeText` (`navigator.clipboard.writeText`),
+  `writeImage(Future<Uint8List> bytes)`: a `ClipboardItem` of
+  `image/png` whose blob is a promise, so the write starts at once,
+  within the user action (Safari needs it), and the image follows.
+  A JPEG, GIF or WebP is drawn on a canvas and encoded as a PNG (the
+  only image type the browsers write). An error of the image (not an
+  image, the read failed) is thrown as is, not the browser's.
+* `canWriteImage`: `navigator.clipboard` (a secure context) and
+  `ClipboardItem` (Chrome, Edge, Safari, Firefox 127 or later).
+* Call it from the tap, the read of the image unawaited; the page must
+  be focused (a headless test page is refused).
+* `dataTransferWebImageToPng(bytes)`: the canvas conversion alone.
 
 ### Drop: DataTransferDropZoneWeb
 
@@ -97,6 +115,7 @@ void main() {
   `web.DataTransfer`, add `web.File`s to its `items`, and dispatch a
   `web.ClipboardEvent('paste', ...)` or a `web.DragEvent('drop', ...)`;
   for the picker, set the `files` of its input and dispatch `change`. A
-  dropped folder cannot be built in a test.
+  dropped folder cannot be built in a test, nor a clipboard written (the
+  page is not focused): test the PNG conversion and the errors.
 * The shared code is tested with the memory versions of
   `festenao_data_transfer`.

@@ -1,6 +1,10 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'data_transfer_clipboard_writer.dart';
 import 'data_transfer_content.dart';
+import 'data_transfer_file.dart';
+import 'mime_type.dart';
 
 /// The clipboard of the platform, for more than text: an image copied, files
 /// copied in a file manager, text, links.
@@ -28,13 +32,53 @@ abstract class DataTransferClipboard {
 }
 
 /// A clipboard in memory: [content] is what [read] answers, [paste]
-/// sends a paste.
-class DataTransferClipboardMemory implements DataTransferClipboard {
-  /// Creates a clipboard holding [content].
-  DataTransferClipboardMemory({this.content = DataTransferContent.empty});
+/// sends a paste; written ([writeText], [writeImage]), it holds what was
+/// written, as the clipboard of the system.
+class DataTransferClipboardMemory
+    implements DataTransferClipboard, DataTransferClipboardWriter {
+  /// Creates a clipboard holding [content]; [canWriteImage] false makes
+  /// it a clipboard that cannot hold an image.
+  DataTransferClipboardMemory({
+    this.content = DataTransferContent.empty,
+    this.canWriteImage = true,
+  });
 
   /// What the clipboard holds.
   DataTransferContent content;
+
+  @override
+  bool canWriteImage;
+
+  @override
+  Future<void> writeText(String text) async {
+    content = DataTransferContent(text: text);
+  }
+
+  /// Holds the image as a file named `image.<extension>`, its bytes as
+  /// given (not made a PNG); throws an [UnsupportedError] when
+  /// [canWriteImage] is false, an [ArgumentError] when the bytes are not
+  /// an image.
+  @override
+  Future<void> writeImage(Future<Uint8List> bytes) async {
+    var image = await bytes;
+    if (!canWriteImage) {
+      throw UnsupportedError('No image in this clipboard');
+    }
+    var mimeType = dataTransferMimeTypeFromBytes(image);
+    if (!dataTransferIsImageMimeType(mimeType)) {
+      throw ArgumentError.value(mimeType, 'bytes', 'Not an image');
+    }
+    var extension = dataTransferExtensionFromMimeType(mimeType!) ?? 'png';
+    content = DataTransferContent(
+      files: [
+        DataTransferFile.fromBytes(
+          image,
+          name: 'image.$extension',
+          mimeType: mimeType,
+        ),
+      ],
+    );
+  }
 
   final _pastes = StreamController<DataTransferContent>.broadcast();
 
