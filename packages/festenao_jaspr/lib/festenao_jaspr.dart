@@ -10,6 +10,17 @@ export 'src/lang.dart' show SiteLang, Tr;
 export 'src/language_link.dart'
     show LanguageLink, firebaseLanguageOverrideCookie, languageCookieScript;
 export 'src/rich.dart' show rich;
+export 'src/site_font.dart'
+    show
+        SiteFont,
+        festenaoJasprFontsFolder,
+        siteFontFaceCss,
+        sitePoppinsBold,
+        sitePoppinsExtraBold,
+        sitePoppinsFamily,
+        sitePoppinsFonts,
+        sitePoppinsRegular,
+        sitePoppinsSemiBold;
 export 'src/site_head.dart'
     show SiteHead, SiteHeadData, SiteImage, SiteInlineCss;
 export 'src/site_image.dart' show siteImage;

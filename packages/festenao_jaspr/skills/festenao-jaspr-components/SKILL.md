@@ -7,8 +7,10 @@ description: >-
   robots noindex, OpenGraph, Twitter, SiteImage, JSON-LD), LanguageLink and
   languageCookieScript (the firebase-language-override cookie of Firebase
   Hosting i18n rewrites), FaqList and FaqItem, rich, siteImage, StoreBadges,
-  jsonLdScript, and package:festenao_jaspr/server.dart (siteDocument,
-  MarkdownFile, markdownFileHtml). Building and deploying the site is
+  jsonLdScript, the Poppins fonts served from the package (sitePoppinsFonts,
+  SiteFont, siteFontFaceCss, festenaoJasprFontsFolder), and
+  package:festenao_jaspr/server.dart (siteDocument, MarkdownFile,
+  markdownFileHtml). Building and deploying the site is
   tekartik_jaspr_build's job.
 ---
 
@@ -100,6 +102,31 @@ class HomePage extends StatelessComponent {
   address while they sat after 15 KB of css (2026-12-17).
   Every page then needs a `SiteHead`.
 
+### Fonts
+
+* Never copy a font file in the site's `web/fonts/`: Poppins is served from
+  this package, `packages/festenao_jaspr/fonts/poppins/` (`jaspr build` and
+  `jaspr serve` serve the `lib/` of every package under
+  `packages/<package>/`). About 30 sites had their own copy of the same
+  four files (2026-12-20).
+* `siteDocument(fonts: sitePoppinsFonts)` inlines their `@font-face` rules
+  before the stylesheet, `preloadFonts: [sitePoppinsRegular.path]` preloads
+  one; a site with its own document prepends `siteFontFaceCss(...)` to its
+  css. No `@font-face` for them in `styles/site.css`.
+* The paths are relative, for a site with a `<base href>`. A site without
+  one (urls from the root, `/fonts/...`) takes them from the root:
+  `[for (var font in sitePoppinsFonts) font.withPrefix('/')]` and
+  `'/${sitePoppinsRegular.path}'`; a relative url on a `/fr/` page would
+  point to `/fr/packages/...`.
+* The site keeps them in its build: `JasprSite(packageAssets: const
+  [festenaoJasprFontsFolder])` in `tool/site_tool.dart`, imported from
+  `package:festenao_jaspr/fonts.dart` (no jaspr import). Without it
+  tekartik_jaspr_build deletes `packages/` and the site check fails on the
+  preload links.
+* A test checking that every link of a page exists resolves
+  `packages/<package>/<file>` to `package:<package>/<file>`
+  (`Isolate.resolvePackageUri`), not to `web/`.
+
 ### What not to put here
 
 * No `@client` component: islands need `jaspr_builder` in the declaring
@@ -120,7 +147,8 @@ Component exampleDocument() => siteDocument(
   title: 'Example',
   themeColor: '#ffffff',
   colorScheme: 'light dark',
-  preloadFonts: const ['/fonts/poppins-regular.woff2'],
+  preloadFonts: [sitePoppinsRegular.path],
+  fonts: sitePoppinsFonts,
   body: div(classes: 'wrap page', [
     MarkdownFile('content/legal/notice.en.md', classes: 'legal'),
   ]),

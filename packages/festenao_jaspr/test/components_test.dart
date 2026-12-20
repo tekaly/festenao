@@ -16,6 +16,9 @@ import 'package:path/path.dart';
 
 const _url = 'https://example.youpi.app';
 
+/// [css] with its whitespace runs collapsed to one space, trimmed.
+String _collapse(String css) => css.replaceAll(RegExp(r'\s+'), ' ').trim();
+
 /// The rendered page of [body] and [head], parsed.
 Future<DocumentResponse> _render(
   ServerTester tester, {
@@ -335,6 +338,47 @@ void main() {
         expect(html.indexOf(tag), inInclusiveRange(0, style), reason: tag);
       }
       expect(html.indexOf('body{margin:0}'), greaterThan(style));
+    });
+
+    testServer('font rules before the stylesheet, one style', (tester) async {
+      var css = join(dir.path, 'site.css');
+      File(css).writeAsStringSync('body{margin:0}');
+      tester.pumpComponent(
+        siteDocument(
+          title: 'Example',
+          preloadFonts: [sitePoppinsRegular.path],
+          fonts: sitePoppinsFonts,
+          cssPath: css,
+          body: const div([]),
+        ),
+      );
+      var document = (await tester.request('/')).document!;
+      var styles = document.querySelectorAll('style');
+      expect(styles, hasLength(1));
+      // The renderer indents the lines of the style.
+      var text = _collapse(styles.single.text);
+      expect(text, startsWith(_collapse(siteFontFaceCss(sitePoppinsFonts))));
+      expect(text, endsWith('body{margin:0}'));
+      expect(
+        document.querySelector('link[rel="preload"]')?.attributes['href'],
+        'packages/festenao_jaspr/fonts/poppins/poppins-regular.woff2',
+      );
+    });
+
+    testServer('font rules without a stylesheet', (tester) async {
+      tester.pumpComponent(
+        siteDocument(
+          title: 'Example',
+          fonts: [sitePoppinsBold],
+          cssPath: null,
+          body: const div([]),
+        ),
+      );
+      var document = (await tester.request('/')).document!;
+      expect(
+        _collapse(document.querySelector('style')?.text ?? ''),
+        _collapse(siteFontFaceCss([sitePoppinsBold])),
+      );
     });
   });
 }

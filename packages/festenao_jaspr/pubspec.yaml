@@ -3,8 +3,9 @@ description: >-
   Shared jaspr components of the festenao and youpi static sites: two
   language texts, the page head (canonical, hreflang, OpenGraph, JSON-LD),
   the language link with the Firebase Hosting language cookie, markdown
-  pages, FAQ list, inline rich text, images and store badges.
-version: 0.1.2
+  pages, FAQ list, inline rich text, images, store badges and the Poppins
+  fonts of the sites.
+version: 0.1.3
 publish_to: none
 
 resolution: workspace
