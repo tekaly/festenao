@@ -18,10 +18,24 @@ void main() {
           },
         ],
         'tags': ['text_6'],
-        'correctAnswerId': 'text_7',
-        'lastPlayedTimestamp': Timestamp(8, 0),
+        'explanation': {'en': 'text_7', 'fr': 'text_8'},
+        'correctAnswerId': 'text_9',
+        'lastPlayedTimestamp': Timestamp(10, 0),
         'disabled': false,
       });
+    });
+    test('FsQuestion explanation', () {
+      var question = FsQuestion()
+        ..ref = CvDocumentReference<FsQuestion>('questions/q1')
+        ..text.v = (CvLocalizedText()..en.v = 'Question')
+        ..correctAnswerId.v = 'a1';
+      // None: no field, a stored question does not change.
+      expect(question.toMap().keys, isNot(contains('explanation')));
+      expect(question.toEncoded().explanation.v, isNull);
+      expect(question.toEncoded().toMap().keys, isNot(contains('explanation')));
+      // Copied in the quiz, plain.
+      question.explanation.v = CvLocalizedText()..en.v = 'Because';
+      expect(question.toEncoded().toMap()['explanation'], {'en': 'Because'});
     });
     test('FsSession', () {
       expect((newModel().cv<FsSession>()..fillModel(fillOptions)).toMap(), {
@@ -43,19 +57,20 @@ void main() {
               },
             ],
             'tags': ['text_8'],
-            'correctAnswerIdEnc': 'text_9',
+            'explanation': {'en': 'text_9', 'fr': 'text_10'},
+            'correctAnswerIdEnc': 'text_11',
           },
         ],
-        'createdTimestamp': Timestamp(10, 0),
-        'preDelayMs': 11,
-        'answerDelayMs': 12,
-        'pauseDelayMs': 13,
-        'validationDelayMs': 14,
-        'questionCount': 15,
-        'questionWinningCount': 16,
-        'tags': ['text_17'],
-        'sessionId': 'text_18',
-        'type': 'text_19',
+        'createdTimestamp': Timestamp(12, 0),
+        'preDelayMs': 13,
+        'answerDelayMs': 14,
+        'pauseDelayMs': 15,
+        'validationDelayMs': 16,
+        'questionCount': 17,
+        'questionWinningCount': 18,
+        'tags': ['text_19'],
+        'sessionId': 'text_20',
+        'type': 'text_21',
       });
       var quiz = FsQuiz()
         ..uid.v = '1'

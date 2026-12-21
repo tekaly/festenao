@@ -88,7 +88,7 @@ extension CvQuestionReadExt on CvQuestionRead {
   }
 }
 
-/// The common fields of a question (text, answers, tags).
+/// The common fields of a question (text, answers, tags, explanation).
 mixin CvQuestionMixin implements CvQuestionRead {
   @override
   late final text = CvModelField<CvLocalizedText>('text');
@@ -98,8 +98,19 @@ mixin CvQuestionMixin implements CvQuestionRead {
   /// Selection tags.
   late final tags = CvListField<String>('tags');
 
+  /// Why the correct answer is the correct one, to show with it (optional).
+  ///
+  /// Not encrypted, unlike the correct answer in a quiz: a screen only shows
+  /// it once the question is over.
+  late final explanation = CvModelField<CvLocalizedText>('explanation');
+
   /// The mixin fields.
-  CvFields get questionMixinFields => <CvField>[text, answers, tags];
+  CvFields get questionMixinFields => <CvField>[
+    text,
+    answers,
+    tags,
+    explanation,
+  ];
 }
 
 /// The writable correct answer of a question.
@@ -254,7 +265,8 @@ class FsQuestion extends CvFirestoreDocumentBase
       ..text.v = text.v
       ..tags.setValue(tags.v)
       ..correctAnswerId.v = correctAnswerId.v
-      ..answers.fromCvField(answers);
+      ..answers.fromCvField(answers)
+      ..explanation.fromCvField(explanation);
   }
 }
 
