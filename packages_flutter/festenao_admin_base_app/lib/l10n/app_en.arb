@@ -301,6 +301,28 @@
       }
     }
   },
+  "projectEmailAtSignIn": "Give it at sign in",
+  "@projectEmailAtSignIn": {
+    "description": "Button giving an email without an account its access when the person signs in, nothing sent nor accepted"
+  },
+  "projectEmailAtSignInInformation": "Or give the access at sign in: nothing is sent, and there is nothing to accept.",
+  "@projectEmailAtSignInInformation": {
+    "description": "Explains the button giving the access at sign in, below the invite proposed to an email without an account"
+  },
+  "projectEmailAtSignInSaved": "{email} will have the access once signed in with that address, verified",
+  "@projectEmailAtSignInSaved": {
+    "description": "Message once the access of an email without an account is prepared, given when the person signs in",
+    "placeholders": {
+      "email": {
+        "type": "String",
+        "example": "someone@example.com"
+      }
+    }
+  },
+  "projectEmailInviteStatusAtSignIn": "Access given at sign in",
+  "@projectEmailInviteStatusAtSignIn": {
+    "description": "Status of an email whose access is given when the person signs in, without an invite to accept"
+  },
   "appAdminsTitle": "App admins",
   "@appAdminsTitle": {
     "description": "Title of the screen of the app admins"

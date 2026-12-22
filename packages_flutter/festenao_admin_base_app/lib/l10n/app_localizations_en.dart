@@ -226,6 +226,21 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get projectEmailAtSignIn => 'Give it at sign in';
+
+  @override
+  String get projectEmailAtSignInInformation =>
+      'Or give the access at sign in: nothing is sent, and there is nothing to accept.';
+
+  @override
+  String projectEmailAtSignInSaved(String email) {
+    return '$email will have the access once signed in with that address, verified';
+  }
+
+  @override
+  String get projectEmailInviteStatusAtSignIn => 'Access given at sign in';
+
+  @override
   String get appAdminsTitle => 'App admins';
 
   @override

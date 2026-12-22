@@ -3,6 +3,7 @@ import 'package:festenao_admin_base_app/route/route_paths.dart';
 import 'package:festenao_admin_base_app/view/access_view.dart';
 import 'package:festenao_common/festenao_firestore.dart';
 import 'package:festenao_common_flutter/share_link.dart';
+import 'package:festenao_dashboard_base_app/src/provider/app_access_providers.dart';
 import 'package:festenao_dashboard_base_app/src/provider/project_access_providers.dart';
 import 'package:festenao_dashboard_base_app/src/provider/project_slug_providers.dart';
 import 'package:festenao_dashboard_base_app/src/screen/project_sdb_share_screen.dart';
@@ -176,6 +177,8 @@ class ProjectViewScreenState extends ConsumerState<ProjectViewScreen>
         ? appShareLink(dashboardProjectSlugLocation(slug ?? _entityId))
         : null;
     var mono = text.bodyMedium?.copyWith(fontFamily: t.monoFamily);
+    var userIsAppAdmin =
+        ref.watch(rpdAppUserAccessProvider).value?.isAdmin ?? false;
 
     void openUsers() {
       goToProjectSdbUsersScreen(
@@ -191,6 +194,7 @@ class ProjectViewScreenState extends ConsumerState<ProjectViewScreen>
         projectId: _entityId,
         projectsDb: ref.read(currentProjectsMirrorDbProvider),
         entityAccess: ref.read(currentEntityAccessProvider),
+        userIsAppAdmin: userIsAppAdmin,
       );
     }
 

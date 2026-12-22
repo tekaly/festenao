@@ -266,7 +266,9 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
         festenaoEntityCreateEmailInviteCommand(type),
         'Creates (or updates) an invite to the $type entityId addressed to '
         'email, granting the access of the query: an admin of it or an app '
-        'admin; its mail goes when the server has a mailer (mailSent).',
+        'admin; its mail goes when the server has a mailer (mailSent). A '
+        'silent one, for an app admin only, sends nothing and applies when '
+        'the person signs in.',
         access: entity,
         newQuery: FsCmsEntityCreateEmailInviteApiQuery<T>.new,
         newResult: FsCmsEntityCreateEmailInviteApiResult<T>.new,
@@ -290,11 +292,10 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
       ),
       def(
         festenaoEntityCheckEmailInvitesCommand(type),
-        'Lists the pending email invites addressed to the verified email of '
-        'the signed in user (of entityId only when set); none while the email '
-        'is not verified.',
+        'Applies the silent email invites addressed to the verified email of '
+        'the signed in user, then lists the pending ones (of entityId only '
+        'when set); none while the email is not verified.',
         access: user,
-        readOnly: true,
         newQuery: FsCmsEntityCheckEmailInvitesApiQuery<T>.new,
         newResult: FsCmsEntityCheckEmailInvitesApiResult<T>.new,
       ),
@@ -708,9 +709,10 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
   /// entity.
   ///
   /// Joining never grants more than the caller already has: it is allowed
-  /// to an app admin (any access, as when joining from the admin app), to a
-  /// member of the entity within its current access, or when the app accepts
-  /// it ([FestenaoEntityHandlerOptions.joinCheck]); `permission-denied`
+  /// to an app admin (any access, as when joining from the admin app; an app
+  /// itself with the roles it may give only), to a member of the entity
+  /// within its current access, or when the app accepts it
+  /// ([FestenaoEntityHandlerOptions.joinCheck]); `permission-denied`
   /// otherwise. Anyone else is given access through an invite.
   Future<FsCmsEntityJoinApiResult> onJoinCommand(ApiRequest apiRequest) async {
     {
@@ -767,6 +769,7 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
     var entityId = _requireId(query.entityId);
     var email = tkCmsNormalizeInviteEmail(query.email.v);
     var userAccess = TkCmsCvUserAccess()..copyAccessFrom(query);
+    await _requireInviteRolesGrantable(entityId, userId, userAccess);
     var fsEntity = await entityAccess.fsEntityCollectionRef
         .doc(entityId)
         .get(firestore);
@@ -1089,6 +1092,30 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
     }
   }
 
+  /// [userId] may send a link invite with the roles of [userAccess], which
+  /// anyone accepts, its sender too: any member sends one, with the roles it
+  /// holds only; an admin of the entity or an app admin with any
+  /// ([_requireRolesGrantable] for the privileged ones); `permission-denied`
+  /// otherwise.
+  Future<void> _requireInviteRolesGrantable(
+    String entityId,
+    String userId,
+    TkCmsCvUserAccessCommon userAccess,
+  ) async {
+    var roles = userAccess.roles.where((role) => role.isNotEmpty).toList();
+    if (roles.isEmpty) {
+      return;
+    }
+    await _requireRolesGrantable(entityId, userId, userAccess);
+    var callerAccess = await entityAccess
+        .fsEntityUserAccessRef(entityId, userId)
+        .get(firestore);
+    if (roles.every(callerAccess.hasRole)) {
+      return;
+    }
+    await _requireEntityOrAppAdmin(entityId, userId);
+  }
+
   /// Only an admin of the entity or an app admin manages it (delete, purge,
   /// invites, email invites); `permission-denied` otherwise. Returns true for
   /// an app admin that is not an admin of the entity (the access escalation
@@ -1155,10 +1182,11 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
     return wanted.roles.every(access.roles.contains);
   }
 
-  /// [userId] may join the entity with [userAccess]: an app admin, a member
-  /// within its current access, or a user the app accepts
-  /// ([FestenaoEntityHandlerOptions.joinCheck]); `permission-denied`
-  /// otherwise.
+  /// [userId] may join the entity with [userAccess]: an app admin (an app
+  /// itself with the roles it may give only, [_requireRolesGrantable]: it
+  /// does not make itself a super admin), a member within its current access,
+  /// or a user the app accepts ([FestenaoEntityHandlerOptions.joinCheck]);
+  /// `permission-denied` otherwise.
   Future<void> _requireJoinAllowed(
     String entityId,
     String userId,
@@ -1171,6 +1199,9 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
       return;
     }
     if (await _isAppAdmin(userId)) {
+      if (entityAccess.entityCollectionInfo.id == tkCmsFsAppCollectionInfo.id) {
+        await _requireRolesGrantable(entityId, userId, userAccess);
+      }
       return;
     }
     var check = options.joinCheck;
@@ -1202,9 +1233,30 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
     }
   }
 
+  /// Checks that [userId] may send silent invites, which put someone in an
+  /// entity without asking them: an app admin only (of the app of the server,
+  /// or of the app [entityId] when the entities are the apps), not an admin
+  /// of the entity (Alex, 2026-12-22; users allowed by an app admin may come
+  /// later, with a role of the app access, as `festenaoCreateRole`).
+  Future<void> _requireSilentInviteRight(String entityId, String userId) async {
+    var isAppAdmin =
+        await _isAppAdmin(userId) ||
+        (entityAccess.entityCollectionInfo.id == tkCmsFsAppCollectionInfo.id &&
+            await _isEntityAdmin(entityId, userId));
+    if (!isAppAdmin) {
+      throw (ApiError()
+            ..code.v = HttpsErrorCode.permissionDenied
+            ..message.v = 'A silent invite needs an app admin'
+            ..noRetry.v = true)
+          .exception();
+    }
+  }
+
   /// Handles the create email invite command (entity admin or app admin):
   /// an invite only the user with this verified email can accept, see
-  /// [TkCmsFirestoreDatabaseServiceEntityAccess.createEmailInviteEntity].
+  /// [TkCmsFirestoreDatabaseServiceEntityAccess.createEmailInviteEntity]. A
+  /// silent one (app admin only, [_requireSilentInviteRight]) sends no mail,
+  /// [onCheckEmailInvitesCommand] applies it.
   Future<FsCmsEntityCreateEmailInviteApiResult<T>> onCreateEmailInviteCommand(
     ApiRequest apiRequest,
   ) async {
@@ -1221,6 +1273,10 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
           .exception();
     }
     var isAppAdmin = await _requireEntityOrAppAdmin(entityId, userId);
+    var silent = query.silent.v ?? false;
+    if (silent) {
+      await _requireSilentInviteRight(entityId, userId);
+    }
     var userAccess = TkCmsCvUserAccess()..copyAccessFrom(query);
     await _requireRolesGrantable(entityId, userId, userAccess);
     var inviteId = await entityAccess.createEmailInviteEntity(
@@ -1229,10 +1285,11 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
       email: email,
       userAccess: userAccess,
       skipAccessCheck: isAppAdmin,
+      silent: silent,
     );
     var mailSent = false;
     var mailer = options.emailInviteMailer;
-    if (mailer != null && mailer.enabled) {
+    if (!silent && mailer != null && mailer.enabled) {
       mailSent = await _sendEmailInviteMail(
         mailer,
         userId: userId,
@@ -1242,7 +1299,8 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
     return FsCmsEntityCreateEmailInviteApiResult<T>()
       ..inviteId.v = inviteId
       ..email.v = email
-      ..mailSent.v = mailSent;
+      ..mailSent.v = mailSent
+      ..silent.setValue(silent ? true : null);
   }
 
   /// Sends the mail of the created invite [inviteId], true when it went.
@@ -1471,6 +1529,9 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
   /// start and after login): the pending invites addressed to the caller's
   /// verified email. An unverified email gets an empty list, not an error,
   /// so that the UI can ask for the verification.
+  ///
+  /// The silent ones are applied first (`acceptedInvites`), for a verified
+  /// email only.
   Future<FsCmsEntityCheckEmailInvitesApiResult<T>> onCheckEmailInvitesCommand(
     ApiRequest apiRequest,
   ) async {
@@ -1486,11 +1547,21 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
     if (email == null || !user.emailVerified) {
       return result;
     }
+    var entityId = _optionalId(query.entityId);
+    var accepted = await entityAccess.acceptSilentEmailInvites(
+      userId: userId,
+      email: email,
+      entityId: entityId,
+    );
+    if (accepted.isNotEmpty) {
+      result.acceptedInvites.v = accepted
+          .map((invite) => invite.toCvEmailInvite())
+          .toList();
+    }
     var invites = await entityAccess.listEmailInvites(
       email,
       status: tkCmsEmailInviteStatusPending,
     );
-    var entityId = _optionalId(query.entityId);
     if (entityId != null) {
       invites = invites
           .where((invite) => invite.entityId.v == entityId)

@@ -94,7 +94,10 @@ void main() {
 
   var launched = <Uri>[];
 
-  Future<AppLocalizations> open(WidgetTester tester) async {
+  Future<AppLocalizations> open(
+    WidgetTester tester, {
+    bool userIsAppAdmin = false,
+  }) async {
     await tester.binding.setSurfaceSize(const Size(800, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -108,6 +111,7 @@ void main() {
           userId: ownerId,
           appUri: Uri.parse('https://admin.festenao-test.local/'),
           launchUri: launched.add,
+          userIsAppAdmin: userIsAppAdmin,
         ),
       ),
     );
@@ -203,6 +207,42 @@ void main() {
     await settle(tester);
     expect(await accessOf(tester, editorId), isNull);
     expect(find.text('Eddy Editor'), findsNothing);
+  });
+
+  testWidgets('an email without an account given its access at sign in', (
+    tester,
+  ) async {
+    // For an app admin only, the server refuses it to the others.
+    var intl = await open(tester);
+    await add(tester, intl, invitedEmail, AdminAccessRole.editor);
+    expect(find.text(intl.projectEmailNoAccount(invitedEmail)), findsOneWidget);
+    expect(find.text(intl.projectEmailAtSignIn), findsNothing);
+    expect(find.text(intl.projectEmailAtSignInInformation), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+
+    var appAdminRef = context.fsDatabase.appDb.fsEntityUserAccessRef(
+      context.fsDatabase.app,
+      ownerId,
+    );
+    await tester.runAsync(
+      () => appAdminRef.set(firestore, appAdminRef.cv()..grantAdminAccess()),
+    );
+    intl = await open(tester, userIsAppAdmin: true);
+    await add(tester, intl, invitedEmail, AdminAccessRole.editor);
+    await tester.tap(find.text(intl.projectEmailAtSignIn));
+    await settle(tester);
+    // No message to send, now or from its row.
+    expect(find.text(intl.entityAccessInviteSavedTitle), findsNothing);
+    expect(find.text(invitedEmail), findsOneWidget);
+    expect(find.text(intl.projectEmailInviteStatusAtSignIn), findsOneWidget);
+    expect(find.byTooltip(intl.entityAccessSendInvite), findsNothing);
+    await tester.tap(find.byTooltip(intl.projectEmailInviteRevoke));
+    await settle(tester);
+    await tester.tap(
+      find.widgetWithText(TextButton, intl.projectEmailInviteRevoke),
+    );
+    await settle(tester);
+    expect(find.text(invitedEmail), findsNothing);
   });
 
   testWidgets('an email without an account invited, its message sent', (

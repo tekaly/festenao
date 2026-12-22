@@ -227,6 +227,21 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get projectEmailAtSignIn => 'Le donner à la connexion';
+
+  @override
+  String get projectEmailAtSignInInformation =>
+      'Ou donnez l\'accès à la connexion : rien n\'est envoyé, et il n\'y a rien à accepter.';
+
+  @override
+  String projectEmailAtSignInSaved(String email) {
+    return '$email aura l\'accès une fois connecté avec cette adresse, vérifiée';
+  }
+
+  @override
+  String get projectEmailInviteStatusAtSignIn => 'Accès donné à la connexion';
+
+  @override
   String get appAdminsTitle => 'Administrateurs de l\'application';
 
   @override

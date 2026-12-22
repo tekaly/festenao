@@ -424,12 +424,16 @@ class FestenaoAppsAdmin {
   /// The entity document must exist (`app/<appId>` for an app). The invite
   /// records [inviterUserId] as its inviter, [festenaoAdminInviterUserId] by
   /// default (an admin build has no user of its own).
+  ///
+  /// A [silent] invite has nothing to accept: the user has the access once
+  /// signed in, when the api of the app knows them.
   Future<String> inviteByEmail(
     TkCmsFirestoreDatabaseServiceEntityAccess entityAccess,
     String entityId,
     String email, {
     required FestenaoUserAccessGrant grant,
     String inviterUserId = festenaoAdminInviterUserId,
+    bool silent = false,
   }) async {
     var userAccess = TkCmsCvUserAccess();
     grant.applyTo(userAccess);
@@ -439,6 +443,7 @@ class FestenaoAppsAdmin {
       email: email,
       userAccess: userAccess,
       skipAccessCheck: true,
+      silent: silent,
     );
   }
 

@@ -1,6 +1,7 @@
 import 'package:festenao_admin_base_app/l10n/app_intl.dart';
 import 'package:festenao_admin_base_app/view/access_view.dart';
 import 'package:festenao_common/festenao_api.dart';
+import 'package:festenao_dashboard_base_app/src/view/no_account_dialog.dart';
 import 'package:festenao_theme/design.dart';
 import 'package:festenao_theme/kit.dart';
 import 'package:flutter/services.dart';
@@ -81,6 +82,11 @@ class DashboardEntityAccessScreen extends StatefulWidget {
   /// `webLaunchUri` by default.
   final void Function(Uri uri)? launchUri;
 
+  /// True when the user is also an admin of the app: an email without an
+  /// account can then be given its access at sign in, without an invite to
+  /// accept.
+  final bool userIsAppAdmin;
+
   /// The access screen of [entityId].
   const DashboardEntityAccessScreen({
     super.key,
@@ -91,6 +97,7 @@ class DashboardEntityAccessScreen extends StatefulWidget {
     required this.userId,
     this.appUri,
     this.launchUri,
+    this.userIsAppAdmin = false,
   });
 
   @override
@@ -275,8 +282,8 @@ class _DashboardEntityAccessScreenState
     }
   }
 
-  /// [email] given [role] right away when it has an account, invited once
-  /// confirmed otherwise.
+  /// [email] given [role] right away when it has an account; otherwise
+  /// invited, or given it at sign in, as asked.
   Future<void> _addEmail(String email, AdminAccessRole role) async {
     var intl = festenaoAdminAppIntl(context);
     var noAccount = false;
@@ -299,12 +306,15 @@ class _DashboardEntityAccessScreenState
         rethrow;
       }
     });
-    if (!noAccount ||
-        !mounted ||
-        !await _confirm(
-          intl.projectEmailNoAccount(email),
-          intl.projectEmailInviteSend,
-        )) {
+    if (!noAccount || !mounted) {
+      return;
+    }
+    var choice = await showNoAccountDialog(
+      context,
+      email,
+      atSignIn: widget.userIsAppAdmin,
+    );
+    if (choice == null) {
       return;
     }
     var invited = false;
@@ -314,7 +324,11 @@ class _DashboardEntityAccessScreenState
         entityId: widget.entityId,
         email: email,
         fsUserAccess: TkCmsFsUserAccess()..copyAccessFrom(_accessOf(role)),
+        silent: choice == NoAccountChoice.atSignIn,
       );
+      if (result.silent.v ?? false) {
+        return intl.projectEmailAtSignInSaved(email);
+      }
       invited = true;
       mailSent = result.mailSent.v == true;
       return mailSent ? intl.projectEmailInviteSent(email) : null;
@@ -541,20 +555,26 @@ class _DashboardEntityAccessScreenState
     var role = AdminAccessRole.of(invite);
     return FkRow(
       key: ValueKey('entity_access_invite_${invite.inviteId.v}'),
-      leading: FkIconBox(Icons.mail_outline, color: t.warn),
+      leading: FkIconBox(
+        invite.isSilent ? Icons.login : Icons.mail_outline,
+        color: t.warn,
+      ),
       title: email,
-      subtitle: intl.projectEmailInviteStatusPending,
+      subtitle: invite.isSilent
+          ? intl.projectEmailInviteStatusAtSignIn
+          : intl.projectEmailInviteStatusPending,
       badges: [FkStatusPill(role.label(intl), status: role.status)],
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton(
-            tooltip: intl.entityAccessSendInvite,
-            icon: const Icon(Icons.forward_to_inbox_outlined),
-            onPressed: _busy
-                ? null
-                : () => _showInvitation(email, role, saved: false),
-          ),
+          if (!invite.isSilent)
+            IconButton(
+              tooltip: intl.entityAccessSendInvite,
+              icon: const Icon(Icons.forward_to_inbox_outlined),
+              onPressed: _busy
+                  ? null
+                  : () => _showInvitation(email, role, saved: false),
+            ),
           IconButton(
             tooltip: intl.projectEmailInviteRevoke,
             icon: const Icon(Icons.delete_outline),
@@ -726,6 +746,7 @@ Future<void> goToDashboardEntityAccessScreen(
   String? entityName,
   required String userId,
   Uri? appUri,
+  bool userIsAppAdmin = false,
 }) => Navigator.of(context).push<void>(
   MaterialPageRoute(
     builder: (_) => DashboardEntityAccessScreen(
@@ -735,6 +756,7 @@ Future<void> goToDashboardEntityAccessScreen(
       entityName: entityName,
       userId: userId,
       appUri: appUri,
+      userIsAppAdmin: userIsAppAdmin,
     ),
   ),
 );

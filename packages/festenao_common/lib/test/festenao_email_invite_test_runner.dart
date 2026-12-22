@@ -1,5 +1,6 @@
 import 'package:dev_test/test.dart';
 import 'package:festenao_common/api/festenao_api_client.dart';
+import 'package:festenao_common/api/festenao_api_fs_entity.dart';
 import 'package:festenao_common/api/festenao_api_fs_entity_client.dart';
 import 'package:festenao_common/auth/festenao_auth.dart';
 import 'package:festenao_common/firebase/firestore_database.dart';
@@ -137,6 +138,16 @@ void testFestenaoEmailInviteGroup(
       await docApiService.cvDeleteDoc(
         fsDatabase.projectDb.fsEmailInviteRef(inviteId),
       );
+    }
+  }
+
+  /// Makes [userId] an app admin, or not, as the owner.
+  Future<void> setAppAdmin(String userId, {required bool admin}) async {
+    var ref = fsDatabase.appDb.fsEntityUserAccessRef(fsDatabase.app, userId);
+    if (admin) {
+      await apiService.docApiService.cvSetDoc(ref.cv()..grantAdminAccess());
+    } else {
+      await apiService.docApiService.cvDeleteDoc(ref);
     }
   }
 
@@ -390,6 +401,103 @@ void testFestenaoEmailInviteGroup(
       inviteIds: [inviteId],
     );
   }, skip: skipVerified);
+
+  test('silent: the access is there after the check', () async {
+    var entityId = 'test_email_invite_silent_entity';
+    var invitedEmail = 'invited-silent@festenao-test.local';
+    var ownerUserId = await setUpEntity(entityId);
+    Future<FsCmsEntityCreateEmailInviteApiResult<FsProject>> send() =>
+        client.sendEntityEmailInvite(
+          entityId: entityId,
+          email: invitedEmail,
+          fsUserAccess: TkCmsFsUserAccess()..write.v = true,
+          silent: true,
+        );
+    // An admin of the entity is not enough.
+    await expectLater(
+      send,
+      throwsA(
+        isA<ApiException>().having(
+          (e) => e.error?.code.v,
+          'code',
+          'permission-denied',
+        ),
+      ),
+    );
+    expect(await client.listEntityEmailInvites(entityId: entityId), isEmpty);
+    await setAppAdmin(ownerUserId, admin: true);
+    var result = await send();
+    await setAppAdmin(ownerUserId, admin: false);
+    expect(result.silent.v, isTrue);
+    expect(result.mailSent.v, isFalse);
+    var inviteId = result.inviteId.v!;
+    var listed = await client.listEntityEmailInvites(entityId: entityId);
+    expect(listed.single.isSilent, isTrue);
+    expect(listed.single.status.v, tkCmsEmailInviteStatusPending);
+
+    Future<TkCmsFsUserAccess?> accessOf(String userId) =>
+        apiService.docApiService.cvGetDoc<TkCmsFsUserAccess>(
+          fsDatabase.projectDb.fsEntityUserAccessRef(entityId, userId),
+        );
+
+    // Another verified user gets nothing.
+    var otherUserId = await signInVerified!(
+      context,
+      'other-verified@festenao-test.local',
+    );
+    expect((await client.checkEmailInvites()).acceptedInvites.v, isNull);
+    expect(await accessOf(otherUserId), isNull);
+
+    var invitedUserId = await signInVerified(context, invitedEmail);
+    var check = await client.checkEmailInvites();
+    expect(check.invites.v, []);
+    expect(check.acceptedInvites.v!.single.inviteId.v, inviteId);
+    expect(check.acceptedInvites.v!.single.entityId.v, entityId);
+    var access = (await accessOf(invitedUserId))!;
+    expect(access.isWrite, isTrue);
+    expect(access.isAdmin, isFalse);
+    // Once.
+    expect((await client.checkEmailInvites()).acceptedInvites.v, isNull);
+
+    await tearDownEntity(
+      entityId,
+      [ownerUserId, invitedUserId],
+      inviteIds: [inviteId],
+    );
+  }, skip: skipVerified);
+
+  test('silent: nothing for an unverified email', () async {
+    var entityId = 'test_email_invite_silent_unverified_entity';
+    var invitedEmail = 'silent-unverified@festenao-test.local';
+    var ownerUserId = await setUpEntity(entityId);
+    await setAppAdmin(ownerUserId, admin: true);
+    var inviteId = (await client.sendEntityEmailInvite(
+      entityId: entityId,
+      email: invitedEmail,
+      fsUserAccess: TkCmsFsUserAccess()..read.v = true,
+      silent: true,
+    )).inviteId.v!;
+    await setAppAdmin(ownerUserId, admin: false);
+
+    // The right address, opened by anyone.
+    var userId = await signInUnverified(invitedEmail);
+    var check = await client.checkEmailInvites();
+    expect(check.emailVerified.v, isFalse);
+    expect(check.acceptedInvites.v, isNull);
+    expect(
+      await apiService.docApiService.cvGetDoc<TkCmsFsUserAccess>(
+        fsDatabase.projectDb.fsEntityUserAccessRef(entityId, userId),
+      ),
+      isNull,
+    );
+    expect((await getFsInvite(inviteId))!.isPending, isTrue);
+
+    await tearDownEntity(
+      entityId,
+      [ownerUserId, userId],
+      inviteIds: [inviteId],
+    );
+  });
 
   test('another user cannot accept', () async {
     var entityId = 'test_email_invite_other_entity';

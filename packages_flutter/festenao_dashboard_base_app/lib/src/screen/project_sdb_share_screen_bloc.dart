@@ -284,12 +284,16 @@ class ProjectSdbShareScreenBloc
   /// list; the result says whether the invite mail went (`mailSent`, false
   /// when the app sends none: the invitee then finds the invite in the app).
   /// Inviting a pending email again updates its invite.
+  ///
+  /// A [silent] invite sends nothing: the access is given at sign in (the
+  /// result says `silent`, not from a server that does not know them).
   Future<FsCmsEntityCreateEmailInviteApiResult<TkCmsFsEntity>>
   createEmailInvite({
     required String email,
     required bool admin,
     required bool write,
     required bool read,
+    bool silent = false,
   }) async {
     var result = await _apiClient.sendEntityEmailInvite(
       entityId: projectId,
@@ -298,6 +302,7 @@ class ProjectSdbShareScreenBloc
         ..read.v = read
         ..write.v = write
         ..admin.v = admin,
+      silent: silent,
     );
     await refreshEmailInvites();
     return result;

@@ -435,6 +435,10 @@ class FsCmsEntityEmailInviteIdBaseApiCommon<T extends TkCmsFsEntity>
 /// Server side, only an admin of the entity or a global app admin may do it,
 /// and the granted access cannot exceed the inviter's own. Inviting the same
 /// email again updates the pending invite.
+///
+/// A [silent] invite is not told to anyone and has nothing to accept: the
+/// check command gives its access when the user signs in. A global app admin
+/// only (`permission-denied` for an admin of the entity).
 class FsCmsEntityCreateEmailInviteApiQuery<T extends TkCmsFsEntity>
     extends ApiQuery
     with TkCmsCvUserAccessMixin {
@@ -444,8 +448,11 @@ class FsCmsEntityCreateEmailInviteApiQuery<T extends TkCmsFsEntity>
   /// The invited email.
   final email = CvField<String>('email');
 
+  /// True for an access given at sign in: no mail, nothing to accept.
+  final silent = CvField<bool>('silent');
+
   @override
-  late final CvFields fields = [entityId, email, ...userAccessFields];
+  late final CvFields fields = [entityId, email, silent, ...userAccessFields];
 }
 
 /// API result for creating an addressed email invite: its id, the normalized
@@ -463,8 +470,12 @@ class FsCmsEntityCreateEmailInviteApiResult<T extends TkCmsFsEntity>
   /// True when the invite mail was sent.
   final mailSent = CvField<bool>('mailSent');
 
+  /// True when the invite is silent; absent from a server that does not know
+  /// them, whose invite the user accepts.
+  final silent = CvField<bool>('silent');
+
   @override
-  late final CvFields fields = [inviteId, email, mailSent];
+  late final CvFields fields = [inviteId, email, mailSent, silent];
 }
 
 /// API query for listing the email invites of an entity (entity admin or app
@@ -550,8 +561,14 @@ class FsCmsEntityCheckEmailInvitesApiResult<T extends TkCmsFsEntity>
   /// The pending invites, most recent first.
   final invites = CvModelListField<TkCmsCvEmailInvite>('invites');
 
+  /// The silent invites this check just applied: the user has their access
+  /// now. Absent when there was none.
+  final acceptedInvites = CvModelListField<TkCmsCvEmailInvite>(
+    'acceptedInvites',
+  );
+
   @override
-  late final CvFields fields = [email, emailVerified, invites];
+  late final CvFields fields = [email, emailVerified, invites, acceptedInvites];
 }
 
 /// API query for reading the account information of [userId] (its name and

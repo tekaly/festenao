@@ -640,16 +640,33 @@ class _AdminEntityUserAccessScreenState
         ? 'No account for $email.'
         : '${_unverifiedMessage(email, unverifiedUserId)} To give this account '
               'the access anyway, add it by its user id.';
-    var confirmed = await _confirm(
-      context,
-      title: 'Invite by email?',
-      message:
+    var silent = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Invite by email?'),
+        content: Text(
           '$reason Invite it as ${grant.label} of '
-          '${widget.entityId}? No email is sent from here: the app offers '
-          'the invite when $email signs in with this verified address.',
-      confirmText: 'Invite',
+          '${widget.entityId}? No email is sent from here: when $email signs '
+          'in with this verified address, the app offers the invite, or gives '
+          'the access without asking.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Give at sign in'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Invite'),
+          ),
+        ],
+      ),
     );
-    if (!confirmed || !mounted) {
+    if (silent == null || !mounted) {
       return;
     }
     var done = await _run(
@@ -659,8 +676,9 @@ class _AdminEntityUserAccessScreenState
         widget.entityId,
         email,
         grant: grant,
+        silent: silent,
       ),
-      '$email invited',
+      silent ? '$email given the access at sign in' : '$email invited',
     );
     if (done && mounted) {
       _reload();
@@ -671,7 +689,9 @@ class _AdminEntityUserAccessScreenState
     var confirmed = await _confirm(
       context,
       title: 'Delete the invite?',
-      message: '${invite.email.v} can no longer accept it.',
+      message: invite.isSilent
+          ? '${invite.email.v} no longer gets the access at sign in.'
+          : '${invite.email.v} can no longer accept it.',
       confirmText: 'Delete',
     );
     if (!confirmed || !mounted) {
@@ -752,7 +772,7 @@ class _AdminEntityUserAccessScreenState
       ),
       subtitle: Text(
         [
-          'invited',
+          if (invite.isSilent) 'given at sign in, added' else 'invited',
           if (invite.timestamp.v case var timestamp?)
             timestamp.toIso8601String().split('T').first,
         ].join(' '),

@@ -486,6 +486,30 @@ abstract class AppLocalizations {
   /// **'No account for {email} yet. Send an invite instead? The person sees it once signed in with that address.'**
   String projectEmailNoAccount(String email);
 
+  /// Button giving an email without an account its access when the person signs in, nothing sent nor accepted
+  ///
+  /// In en, this message translates to:
+  /// **'Give it at sign in'**
+  String get projectEmailAtSignIn;
+
+  /// Explains the button giving the access at sign in, below the invite proposed to an email without an account
+  ///
+  /// In en, this message translates to:
+  /// **'Or give the access at sign in: nothing is sent, and there is nothing to accept.'**
+  String get projectEmailAtSignInInformation;
+
+  /// Message once the access of an email without an account is prepared, given when the person signs in
+  ///
+  /// In en, this message translates to:
+  /// **'{email} will have the access once signed in with that address, verified'**
+  String projectEmailAtSignInSaved(String email);
+
+  /// Status of an email whose access is given when the person signs in, without an invite to accept
+  ///
+  /// In en, this message translates to:
+  /// **'Access given at sign in'**
+  String get projectEmailInviteStatusAtSignIn;
+
   /// Title of the screen of the app admins
   ///
   /// In en, this message translates to:

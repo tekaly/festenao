@@ -142,6 +142,23 @@ void main() {
     );
     expect(invites!.single.email.v, invitedEmail);
     expect(invites.single.isAdmin, isTrue);
+    expect(invites.single.isSilent, isFalse);
+
+    // The same one given the access at sign in instead.
+    await tester.tap(find.text(intl.appAdminsAdd));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), invitedEmail);
+    await tester.tap(find.text(intl.projectEmailAddNow));
+    await settle(tester);
+    await tester.tap(find.text(intl.projectEmailAtSignIn));
+    await settle(tester);
+    expect(find.text(invitedEmail), findsOneWidget);
+    expect(
+      find.text(
+        '${intl.appAdminsAdmin} · ${intl.projectEmailInviteStatusAtSignIn}',
+      ),
+      findsOneWidget,
+    );
 
     // The added admin removed.
     await tester.tap(find.byWidgetPredicate((w) => w is PopupMenuButton).first);

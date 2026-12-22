@@ -2,6 +2,7 @@ import 'package:festenao_admin_base_app/l10n/app_intl.dart';
 import 'package:festenao_common/api/festenao_api_fs_entity_client.dart';
 import 'package:festenao_common/create_rights.dart';
 import 'package:festenao_common/publish_rights.dart';
+import 'package:festenao_dashboard_base_app/src/view/no_account_dialog.dart';
 import 'package:festenao_theme/design.dart';
 import 'package:festenao_theme/kit.dart';
 import 'package:material_ui/material_ui.dart';
@@ -312,8 +313,8 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
     }
   }
 
-  /// [email] given [grant] right away when it has an account, invited once
-  /// confirmed otherwise.
+  /// [email] given [grant] right away when it has an account; otherwise
+  /// invited, or given it at sign in, as asked.
   Future<void> _addEmail(String email, _AdminGrant grant) async {
     var intl = festenaoAdminAppIntl(context);
     var noAccount = false;
@@ -333,12 +334,12 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
         rethrow;
       }
     });
-    if (!noAccount ||
-        !mounted ||
-        !await _confirm(
-          intl.projectEmailNoAccount(email),
-          intl.projectEmailInviteSend,
-        )) {
+    if (!noAccount || !mounted) {
+      return;
+    }
+    // The user of this screen is an app admin.
+    var choice = await showNoAccountDialog(context, email, atSignIn: true);
+    if (choice == null) {
       return;
     }
     await _run(() async {
@@ -346,7 +347,11 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
         entityId: widget.appId,
         email: email,
         fsUserAccess: TkCmsFsUserAccess()..copyAccessFrom(_access(grant)),
+        silent: choice == NoAccountChoice.atSignIn,
       );
+      if (result.silent.v ?? false) {
+        return intl.projectEmailAtSignInSaved(email);
+      }
       return result.mailSent.v == true
           ? intl.projectEmailInviteSent(email)
           : intl.projectEmailInviteSaved(email);
@@ -540,17 +545,20 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
     var intl = festenaoAdminAppIntl(context);
     var email = invite.email.v ?? '';
     return ListTile(
-      leading: const Icon(Icons.mail_outline),
+      leading: Icon(invite.isSilent ? Icons.login : Icons.mail_outline),
       title: Text(email),
       subtitle: Text(
-        invite.hasSuperAdminRole
-            ? intl.appAdminsSuperAdmin
-            : invite.isAdmin
-            ? intl.appAdminsAdmin
-            : [
-                if (invite.hasRole(festenaoPublishRole)) intl.appUsersPublisher,
-                if (invite.hasRole(festenaoCreateRole)) intl.appUsersCreator,
-              ].join(' · '),
+        [
+          if (invite.hasSuperAdminRole)
+            intl.appAdminsSuperAdmin
+          else if (invite.isAdmin)
+            intl.appAdminsAdmin
+          else ...[
+            if (invite.hasRole(festenaoPublishRole)) intl.appUsersPublisher,
+            if (invite.hasRole(festenaoCreateRole)) intl.appUsersCreator,
+          ],
+          if (invite.isSilent) intl.projectEmailInviteStatusAtSignIn,
+        ].join(' · '),
       ),
       trailing: IconButton(
         tooltip: intl.projectEmailInviteRevoke,

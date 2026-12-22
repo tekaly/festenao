@@ -6,6 +6,7 @@ import 'package:festenao_common/api/festenao_api_fs_entity_client.dart'
 import 'package:festenao_common/data/festenao_projects_sdb.dart';
 import 'package:festenao_dashboard_base_app/src/screen/project_sdb_invite_view_screen.dart';
 import 'package:festenao_dashboard_base_app/src/screen/project_sdb_share_screen_bloc.dart';
+import 'package:festenao_dashboard_base_app/src/view/no_account_dialog.dart';
 import 'package:festenao_theme/design.dart';
 import 'package:festenao_theme/kit.dart';
 import 'package:flutter/foundation.dart';
@@ -26,7 +27,15 @@ class ProjectSdbShareScreen extends StatefulWidget {
   /// null.
   final AdminAccessRole? initialRole;
 
-  const ProjectSdbShareScreen({super.key, this.initialRole});
+  const ProjectSdbShareScreen({
+    super.key,
+    this.initialRole,
+    this.userIsAppAdmin = false,
+  });
+
+  /// True when the user is an admin of the app: an email without an account
+  /// can then be given its access at sign in, without an invite to accept.
+  final bool userIsAppAdmin;
 
   @override
   State<ProjectSdbShareScreen> createState() => _ProjectSdbShareScreenState();
@@ -154,8 +163,9 @@ class _ProjectSdbShareScreenState
 
   Future<void> _sendEmailInvite(
     BuildContext context,
-    ProjectSdbShareScreenBloc bloc,
-  ) async {
+    ProjectSdbShareScreenBloc bloc, {
+    bool silent = false,
+  }) async {
     var intl = festenaoAdminAppIntl(context);
     var email = tkCmsNormalizeInviteEmail(_emailController.text);
     if (email == null || !email.contains('@')) {
@@ -170,6 +180,7 @@ class _ProjectSdbShareScreenState
         admin: flags.admin,
         write: flags.write,
         read: flags.read,
+        silent: silent,
       );
       _emailController.clear();
       if (context.mounted) {
@@ -177,7 +188,9 @@ class _ProjectSdbShareScreenState
         // invite in the app once signed in with that address.
         await muiSnack(
           context,
-          result.mailSent.v == true
+          result.silent.v == true
+              ? intl.projectEmailAtSignInSaved(email)
+              : result.mailSent.v == true
               ? intl.projectEmailInviteSent(email)
               : intl.projectEmailInviteSaved(email),
         );
@@ -198,7 +211,7 @@ class _ProjectSdbShareScreenState
   }
 
   /// Gives the email the chosen role right away when it has an account;
-  /// otherwise proposes to send the invite.
+  /// otherwise proposes to send the invite, or to give it at sign in.
   Future<void> _addByEmail(
     BuildContext context,
     ProjectSdbShareScreenBloc bloc,
@@ -234,16 +247,20 @@ class _ProjectSdbShareScreenState
         setState(() => _busy = false);
       }
     }
-    if (noAccount &&
-        context.mounted &&
-        await _confirm(
-          context,
-          title: intl.projectEmailInviteTitle,
-          content: intl.projectEmailNoAccount(email),
-          action: intl.projectEmailInviteSend,
-        ) &&
-        context.mounted) {
-      await _sendEmailInvite(context, bloc);
+    if (!noAccount || !context.mounted) {
+      return;
+    }
+    var choice = await showNoAccountDialog(
+      context,
+      email,
+      atSignIn: widget.userIsAppAdmin,
+    );
+    if (choice != null && context.mounted) {
+      await _sendEmailInvite(
+        context,
+        bloc,
+        silent: choice == NoAccountChoice.atSignIn,
+      );
     }
   }
 
@@ -573,7 +590,11 @@ class _ProjectSdbShareScreenState
                   color: _emailInviteStatusColor(t, invite.status.v),
                 ),
                 title: invite.email.v ?? '',
-                subtitle: _emailInviteStatusLabel(intl, invite.status.v),
+                subtitle:
+                    invite.isSilent &&
+                        invite.status.v == tkCmsEmailInviteStatusPending
+                    ? intl.projectEmailInviteStatusAtSignIn
+                    : _emailInviteStatusLabel(intl, invite.status.v),
                 badges: [
                   FkStatusPill(
                     AdminAccessRole.of(invite).label(intl),
@@ -635,6 +656,7 @@ Future<void> goToProjectSdbShareScreen(
   required String projectId,
   UserProjectsSdb? projectsDb,
   TkCmsFirestoreDatabaseServiceEntityAccess<TkCmsFsEntity>? entityAccess,
+  bool userIsAppAdmin = false,
 }) async {
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
@@ -645,7 +667,7 @@ Future<void> goToProjectSdbShareScreen(
             projectsDb: projectsDb,
             entityAccess: entityAccess,
           ),
-          child: const ProjectSdbShareScreen(),
+          child: ProjectSdbShareScreen(userIsAppAdmin: userIsAppAdmin),
         );
       },
     ),

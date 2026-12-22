@@ -151,4 +151,143 @@ void main() {
         .get(firestore);
     expect(access.isWrite, isTrue);
   }, timeout: _timeout);
+
+  final denied = throwsA(
+    isA<ApiException>().having(
+      (e) => e.error?.code.v,
+      'code',
+      HttpsErrorCode.permissionDenied,
+    ),
+  );
+
+  test('a link invite never gives a role its sender does not hold', () async {
+    var projectDb = context.fsDatabase.projectDb;
+    var firestore = context.fsDatabase.firestore;
+    TkCmsFsUserAccess reader([String? role]) => TkCmsFsUserAccess()
+      ..read.v = true
+      ..role.setValue(role);
+
+    // What the api takes: the client of the apps sends no role.
+    Future<String> invite({
+      required String entityId,
+      required TkCmsFsUserAccess access,
+    }) async =>
+        (await context.apiService
+                .getApiResult<FsCmsEntityCreateInviteApiResult<FsProject>>(
+                  ApiRequest(command: projectDb.info.createInviteCommand)
+                    ..setQuery(
+                      FsCmsEntityCreateInviteApiQuery<FsProject>()
+                        ..entityId.v = entityId
+                        ..copyAccessFrom(access),
+                    ),
+                ))
+            .inviteId
+            .v!;
+
+    await festenaoLocalAuthSignInVerified(context, 'roles.owner@test.local');
+    var entityId = await create('Roles');
+    // An admin gives any role of the app, but a privileged one.
+    var inviteId = await invite(entityId: entityId, access: reader('private'));
+    await expectLater(
+      invite(entityId: entityId, access: TkCmsFsUserAccess.superAdmin()),
+      denied,
+    );
+    var privateId = await festenaoLocalAuthSignInVerified(
+      context,
+      'roles.private@test.local',
+    );
+    await client.acceptEntityInvite(entityId: entityId, inviteId: inviteId);
+    expect(
+      (await projectDb
+              .fsEntityUserAccessRef(entityId, privateId)
+              .get(firestore))
+          .hasRole('private'),
+      isTrue,
+    );
+    // The holder of a role passes it on, and no other.
+    await invite(entityId: entityId, access: reader('private'));
+    await expectLater(
+      invite(entityId: entityId, access: reader('private,publish')),
+      denied,
+    );
+
+    // A reader: an invite to read, none with a role.
+    await festenaoLocalAuthSignInVerified(context, 'roles.owner@test.local');
+    inviteId = await invite(entityId: entityId, access: reader());
+    await festenaoLocalAuthSignInVerified(context, 'roles.reader@test.local');
+    await client.acceptEntityInvite(entityId: entityId, inviteId: inviteId);
+    await invite(entityId: entityId, access: reader());
+    for (var role in ['private', roleSuperAdmin]) {
+      await expectLater(
+        invite(entityId: entityId, access: reader(role)),
+        denied,
+        reason: role,
+      );
+    }
+  }, timeout: _timeout);
+
+  test('an app admin does not join an app as a super admin', () async {
+    var appDb = context.fsDatabase.appDb;
+    var firestore = context.fsDatabase.firestore;
+    var app = context.fsDatabase.app;
+    serverApp.moduleApiHandlers.add(
+      FestenaoEntityHandler<TkCmsFsApp>(app: serverApp, entityAccess: appDb),
+    );
+    var appClient = FestenaoApiFsEntityClient<TkCmsFsApp>(
+      apiService: context.apiService,
+      entityAccess: appDb,
+    );
+    for (var id in [app, 'join_other_app']) {
+      await appDb.fsEntityRef(id).set(firestore, TkCmsFsApp()..name.v = id);
+    }
+    var adminId = await festenaoLocalAuthSignInVerified(
+      context,
+      'join.admin@test.local',
+    );
+    await appDb.setEntityUserAccess(
+      entityId: app,
+      userId: adminId,
+      userAccess: TkCmsFsUserAccess.admin(),
+    );
+    for (var id in [app, 'join_other_app']) {
+      await expectLater(
+        appClient.joinEntity(
+          entityId: id,
+          fsUserAccess: TkCmsFsUserAccess.superAdmin(),
+        ),
+        denied,
+        reason: id,
+      );
+    }
+    var access = await appDb.fsEntityUserAccessRef(app, adminId).get(firestore);
+    expect(access.isAdmin, isTrue);
+    expect(access.hasSuperAdminRole, isFalse);
+
+    // A project, as from the admin app: any access.
+    await festenaoLocalAuthSignInVerified(context, 'join.owner@test.local');
+    var projectId = await create('To join');
+    await festenaoLocalAuthSignInVerified(context, 'join.admin@test.local');
+    await client.joinEntity(
+      entityId: projectId,
+      fsUserAccess: TkCmsFsUserAccess.superAdmin(),
+    );
+
+    // A super admin of the app joins another one as such.
+    await appDb.setEntityUserAccess(
+      entityId: app,
+      userId: adminId,
+      userAccess: TkCmsFsUserAccess.superAdmin(),
+    );
+    await appClient.joinEntity(
+      entityId: 'join_other_app',
+      fsUserAccess: TkCmsFsUserAccess.superAdmin(),
+    );
+    expect(
+      (await appDb
+              .fsEntityUserAccessRef('join_other_app', adminId)
+              .get(firestore))
+          .hasSuperAdminRole,
+      isTrue,
+    );
+  }, timeout: _timeout);
 }

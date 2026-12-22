@@ -3,6 +3,27 @@
 Design note for adding *invite by email* next to the existing *invite by link*
 (`TkCmsFsInviteEntity`).
 
+**Silent invites (2026-12-22).** `silent: true` on the create command gives
+an access to an email whose account does not exist yet, without anything to
+accept: no mail is sent, and the access is applied when the person signs in.
+
+- **Who**: a global app admin only (`permission-denied` for an admin of the
+  entity, `_requireSilentInviteRight`), since it puts someone in an entity
+  without asking them. For the `app` entity itself, an admin of that app.
+  Users allowed by an app admin may come later, with a role of the app access
+  as `festenaoCreateRole`.
+- **When**: the check command every app calls at the sign in applies them
+  first, for a verified email (§3.2 holds), and returns them in
+  `acceptedInvites`; an app built before them benefits without a change. In
+  tkcms: `createEmailInviteEntity(silent:)`, `acceptSilentEmailInvites`.
+- **Kept until used or revoked**: they do not expire (§10), and are listed as
+  the others, with their own status text.
+- **UI**: adding an email without an account asks what to do, "Invite" or
+  "Give it at sign in"; the second one shows for an app admin only
+  (`userIsAppAdmin` of `DashboardEntityAccessScreen` and
+  `ProjectSdbShareScreen`, always in `DashboardAppAdminsScreen` and the admin
+  console).
+
 **Status (2026-10-01).** Phase 1 of §13 (the §5 models, the §6 access layer,
 the §10 cron sweep) is in tkcms `a2b4f68`, tested on the memory firestore
 (`tkcms_firestore_database_entity_user_access_test.dart`). Phase 2 (the §7
@@ -362,7 +383,7 @@ In `festenao_api_fs_entity.dart`, following the existing naming
 | `create-email-invite` | entity admin / app admin | `entityId`, `email`, access fields | `inviteId` |
 | `list-email-invites` | entity admin / app admin | `entityId`, optional `status` | `invites: List<TkCmsCvEmailInvite>` |
 | `delete-email-invite` | entity admin / app admin | `entityId`, `inviteId` | `inviteId` |
-| `check-email-invites` | **any signed-in user** | *(optional `entityId`)* | `email`, `emailVerified`, `invites` |
+| `check-email-invites` | **any signed-in user** | *(optional `entityId`)* | `email`, `emailVerified`, `invites`, `acceptedInvites` (the silent ones it applied: it writes) |
 | `accept-email-invite` | **invitee** | `entityId`, `inviteId` | `inviteId` |
 | `discard-email-invite` | **invitee** | `entityId`, `inviteId` | `inviteId` |
 
@@ -475,7 +496,7 @@ paginated batch loop, over `email_invite_id`, deleting one document per invite
   constant, suggested **30 days**: the 7-day
   `tkCmsInviteEntityExpirationDefault` is tuned for a link someone pastes into a
   chat, and is too short for an invite whose recipient may not have an account
-  yet;
+  yet; a silent one is kept (2026-12-22);
 - **closed** invites (`accepted` / `discarded`) older than a few days — the
   inviter has had time to see the outcome in `list-email-invites`. Use
   `closedTimestamp`, not `timestamp`, so a long-pending invite accepted on day
@@ -546,5 +567,6 @@ No standalone/rules phase: email invites are api-only by design (§3.1).
   (2026-10-01): the create command sends the mail through the mailer of the
   handler options, see the status at the top; without a mailer configured the
   invite is still only discovered in the app.
-- **Should an email invite auto-apply on signup** instead of needing an explicit
-  accept? Current design says no — explicit accept/discard was the requirement.
+- ~~**Should an email invite auto-apply on signup** instead of needing an
+  explicit accept?~~ Resolved (2026-12-22): an app admin can send a silent
+  invite, which does; the others keep the explicit accept/discard.

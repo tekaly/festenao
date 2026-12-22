@@ -151,6 +151,23 @@ void main() {
     expect(await admin.emailInvites(admin.appAccess, 'my-app'), isEmpty);
     expect(find.text('Pending email invites'), findsNothing);
 
+    // Or given its access at sign in, nothing to accept.
+    await tester.tap(find.text('Add a user'));
+    await _settle(tester);
+    await tester.enterText(find.byType(TextField), 'nobody@example.com');
+    await tester.tap(find.text('Give'));
+    await _settle(tester);
+    await tester.tap(find.text('Give at sign in'));
+    await _settle(tester);
+    invites = await admin.emailInvites(admin.appAccess, 'my-app');
+    expect(invites.single.isSilent, isTrue);
+    expect(find.textContaining('given at sign in'), findsWidgets);
+    await tester.tap(find.byTooltip('Delete the invite'));
+    await _settle(tester);
+    await tester.tap(find.text('Delete'));
+    await _settle(tester);
+    expect(await admin.emailInvites(admin.appAccess, 'my-app'), isEmpty);
+
     // An account that did not verify its email is not given the access of its
     // address: invited too, the access of an account given by its user id.
     await tester.tap(find.text('Add a user'));

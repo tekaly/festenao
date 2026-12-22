@@ -23,7 +23,8 @@ const _projectCommands = <String, (String, bool)>{
   'entity/project/create-email-invite': ('entity', false),
   'entity/project/list-email-invites': ('entity', true),
   'entity/project/delete-email-invite': ('entity', false),
-  'entity/project/check-email-invites': ('user', true),
+  // It applies the silent invites.
+  'entity/project/check-email-invites': ('user', false),
   'entity/project/accept-email-invite': ('user', false),
   'entity/project/discard-email-invite': ('user', false),
   'entity/project/get-user-info': ('entity', true),

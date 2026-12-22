@@ -130,10 +130,17 @@ class FestenaoApiFsEntityClient<T extends TkCmsFsEntity> {
   /// (`permission-denied` otherwise), and refuses an access greater than the
   /// inviter's own. Inviting the same email again updates the pending invite
   /// (same id) and sends the mail again.
+  ///
+  /// A [silent] invite sends no mail and has nothing to accept: the user has
+  /// the access once signed in ([checkEmailInvites] applies it). Only a
+  /// global app admin may (`permission-denied` otherwise). The result says
+  /// `silent` when the server knows them; an older one makes an invite to
+  /// accept.
   Future<FsCmsEntityCreateEmailInviteApiResult<T>> sendEntityEmailInvite({
     required String entityId,
     required String email,
     required TkCmsFsUserAccess fsUserAccess,
+    bool silent = false,
   }) async {
     return await apiService
         .getApiResult<FsCmsEntityCreateEmailInviteApiResult<T>>(
@@ -147,7 +154,8 @@ class FestenaoApiFsEntityClient<T extends TkCmsFsEntity> {
                 ..read.v = fsUserAccess.read.v
                 // A role only when given (the server checks the inviter may
                 // grant it).
-                ..role.setValue(fsUserAccess.role.v),
+                ..role.setValue(fsUserAccess.role.v)
+                ..silent.setValue(silent ? true : null),
             ),
         );
   }
@@ -261,6 +269,9 @@ class FestenaoApiFsEntityClient<T extends TkCmsFsEntity> {
   ///
   /// When the user email is not verified the result says so and lists no
   /// invite: none can be accepted until then.
+  ///
+  /// The silent invites are applied by this call: the user has their access
+  /// when it returns, they are listed in `acceptedInvites`.
   Future<FsCmsEntityCheckEmailInvitesApiResult<T>> checkEmailInvites({
     String? entityId,
   }) async {

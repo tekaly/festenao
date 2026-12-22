@@ -1,5 +1,6 @@
 import 'package:festenao_common/firebase/firestore_database.dart';
 import 'package:festenao_common/server/festenao_email_invite_mailer.dart';
+import 'package:festenao_common/src/data/firestore/firestore_doc_api.dart';
 import 'package:festenao_common/test/festenao_test_server_test_runner.dart';
 import 'package:festenao_common/test/memory_mail_service.dart';
 import 'package:test/test.dart';
@@ -67,6 +68,28 @@ void main() {
       );
       expect(mailService.messages.length, 2);
       expect(mailService.messages.last.text, contains('read access'));
+
+      // A silent one, sent by an app admin, tells nobody.
+      var appAdminRef = context.fsDatabase.appDb.fsEntityUserAccessRef(
+        context.fsDatabase.app,
+        context.clientContext.firebaseAuth!.currentUser!.uid,
+      );
+      await context.apiService.docApiService.cvSetDoc(
+        appAdminRef.cv()..grantAdminAccess(),
+      );
+      var silent = await client.sendEntityEmailInvite(
+        entityId: entityId,
+        email: 'silent@test.local',
+        fsUserAccess: TkCmsFsUserAccess()..read.v = true,
+        silent: true,
+      );
+      expect(silent.mailSent.v, isFalse);
+      expect(mailService.messages.length, 2);
+      await client.deleteEntityEmailInvite(
+        entityId: entityId,
+        inviteId: silent.inviteId.v!,
+      );
+      await context.apiService.docApiService.cvDeleteDoc(appAdminRef);
 
       // The mail service fails: the invite exists, the mail is reported as
       // not sent.
