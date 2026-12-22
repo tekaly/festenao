@@ -25,15 +25,33 @@ class FestenaoApiFsEntityClient<T extends TkCmsFsEntity> {
     initFestenaoFsEntityApiBuilders<T>();
   }
 
-  /// Creates a new entity in the CMS and returns the created entity.
+  /// Creates a new entity in the CMS and returns the created entity, at
+  /// [entityId] when given (`already-exists` when an entity has it).
+  ///
+  /// The request is sent again when it fails or when its answer is lost: one
+  /// entity is created whatever the number of tries. Without an [entityId]
+  /// the id is chosen here, the same for every try.
   Future<T> createEntity({required T entity, String? entityId}) async {
-    var result = await apiService.getApiResult<FsCmsEntityCreateApiResult<T>>(
-      ApiRequest(command: entityAccess.info.createCommand)..setQuery(
-        FsCmsEntityCreateApiQuery<T>()
-          ..entityId.setValue(entityId)
-          ..data.v = entity.fsDataToJsonMap(),
-      ),
-    );
+    var data = entity.fsDataToJsonMap();
+    var newEntityId = entityId ?? AutoIdGenerator.autoId();
+    FsCmsEntityCreateApiResult<T> result;
+    try {
+      result = await apiService.getApiResult<FsCmsEntityCreateApiResult<T>>(
+        ApiRequest(command: entityAccess.info.createCommand)..setQuery(
+          FsCmsEntityCreateApiQuery<T>()
+            ..entityId.setValue(newEntityId)
+            ..data.v = data,
+        ),
+      );
+    } on ApiException catch (e) {
+      // Nobody else has an id chosen here: created by a former try, whose
+      // answer was lost (a server recognizing it answers the entity).
+      if (entityId == null && _isEntityIdTakenError(e, newEntityId)) {
+        return entityAccess.fsEntityRef(newEntityId).cv()
+          ..fsDataFromJsonMap(entityAccess.firestore, data);
+      }
+      rethrow;
+    }
     var jsonMap = result.entity.v!;
     var resultEntityId = result.entityId.v!;
 
@@ -185,9 +203,13 @@ class FestenaoApiFsEntityClient<T extends TkCmsFsEntity> {
   /// [email] the access [userAccess] to [entityId] right away (entity admin
   /// or app admin), without an invite; no read access removes it.
   ///
-  /// An email without an account fails with `not-found`
-  /// (`HttpsErrorCode.notFound`): invite it then
+  /// An email without an account, or whose account did not verify it, fails
+  /// with `not-found` (`HttpsErrorCode.notFound`): invite it then
   /// ([sendEntityEmailInvite]).
+  ///
+  /// The name of the account is answered to an app admin, or when the user
+  /// had an access to the entity already ([getEntityUserInfo] reads it once
+  /// the access is given).
   Future<FsCmsEntitySetUserAccessApiResult<T>> setEntityUserAccess({
     required String entityId,
     String? userId,
@@ -372,6 +394,12 @@ Future<String> festenaoCreateEntity<T extends TkCmsFsEntity>({
     entityId: entityId,
   );
 }
+
+/// True when [error] says that an entity has the id [entityId]: its code, or
+/// its message (a server older than the code).
+bool _isEntityIdTakenError(ApiException error, String entityId) =>
+    error.error?.code.v == 'already-exists' ||
+    (error.message ?? '').contains('$entityId already exists');
 
 /// True when [error] is a `not-found` api error (`HttpsErrorCode.notFound`):
 /// for [FestenaoApiFsEntityClient.setEntityUserAccess] by email, the address

@@ -98,7 +98,8 @@ built on `material_ui`, the Material library that replaces
   `FestenaoThemeSettings()` find the controller in the `FestenaoThemeScope`.
   `FestenaoThemeStore.from(read:, write:)` keeps one string (`ardoise|dark`)
   in any preferences, `memory()` for tests; writes are not awaited. A stored
-  preset not offered any more falls back to the first offered. Texts in
+  preset not offered any more falls back to the app's default
+  (`defaultPreset`: `initial` when given, else the first offered). Texts in
   English or French (locale), or `texts:`.
 * Older seed theme (`theme.dart`), for apps not moved to the presets:
   `themeData1({textTheme, fontFamily, brightness, seedColor})` is **dark** by

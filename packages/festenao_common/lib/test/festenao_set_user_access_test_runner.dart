@@ -18,7 +18,9 @@ import 'festenao_test_server_test_runner.dart';
 /// The rights, checked by the server handler: an admin of the entity or an
 /// app admin, not on itself; roles granted only when held (or by an app
 /// super admin), a super admin changed only by a super admin; an email
-/// without an account is `not-found` (the app invites it then).
+/// without an account, or whose account did not verify it, is `not-found`
+/// (the app invites it then); the name of an account is told to an app admin
+/// or once it has an access.
 ///
 /// [createUser] creates a user with a name (see
 /// `festenaoLocalAuthCreateUser`); without it the group is skipped.
@@ -204,23 +206,28 @@ void testFestenaoSetUserAccessGroup(
       userAccess: write(),
     );
     expect(result.userId.v, memberUserId);
-    expect(result.name.v, 'Léa Moreau');
+    // The email it was found by, nothing more of the account.
+    expect(result.name.v, isNull);
     expect(result.email.v, memberEmail);
     expect(result.isWrite, isTrue);
     expect(result.isAdmin, isFalse);
     var access = (await accessOf(memberUserId))!;
     expect(access.isWrite, isTrue);
     expect(access.isRead, isTrue);
-    expect(access.name.v, 'Léa Moreau');
+    expect(access.name.v, isNull);
     expect(access.email.v, memberEmail);
 
-    // Made an admin by id, then removed.
+    // Made an admin by id, a member now: its name known, then removed.
     result = await set(
       userId: memberUserId,
       userAccess: TkCmsCvUserAccess()..grantAdminAccess(),
     );
     expect(result.isAdmin, isTrue);
-    expect((await accessOf(memberUserId))!.isAdmin, isTrue);
+    expect(result.name.v, 'Léa Moreau');
+    access = (await accessOf(memberUserId))!;
+    expect(access.isAdmin, isTrue);
+    expect(access.name.v, 'Léa Moreau');
+    expect(access.email.v, memberEmail);
     result = await set(userId: memberUserId, userAccess: TkCmsCvUserAccess());
     expect(result.isRead, isFalse);
     expect(await accessOf(memberUserId), isNull);
@@ -234,6 +241,75 @@ void testFestenaoSetUserAccessGroup(
     );
     expect(message, contains('nobody@festenao-test.local'));
     await expectApiError(() => set(userAccess: write()), 'invalid-argument');
+  }, skip: skip);
+
+  test('an email not verified: the answer of an unknown one', () async {
+    await signInOwner();
+    // Anyone opens an account with the email of someone else.
+    var message = await expectApiError(
+      () => set(email: strangerEmail, userAccess: write()),
+      'not-found',
+    );
+    var unknown = await expectApiError(
+      () => set(email: 'nobody@festenao-test.local', userAccess: write()),
+      'not-found',
+    );
+    expect(
+      message.replaceAll(strangerEmail, 'EMAIL'),
+      unknown.replaceAll('nobody@festenao-test.local', 'EMAIL'),
+    );
+    expect(await accessOf(strangerUserId), isNull);
+    // By id, the account is the one the admin means.
+    var result = await set(userId: readerUserId, userAccess: write());
+    expect(result.isWrite, isTrue);
+    // By email, the same answer for an account that has an access, kept.
+    await expectApiError(
+      () => set(
+        email: readerEmail,
+        userAccess: TkCmsCvUserAccess()..grantAdminAccess(),
+      ),
+      'not-found',
+    );
+    expect((await accessOf(readerUserId))!.isAdmin, isFalse);
+  }, skip: skip);
+
+  test('the account of a user id: read by who may only', () async {
+    await signInOwner();
+    // The stranger has no access: an entity admin does not learn who it is.
+    var result = await set(userId: strangerUserId, userAccess: write());
+    expect(result.userId.v, strangerUserId);
+    expect(result.isWrite, isTrue);
+    expect(result.name.v, isNull);
+    expect(result.email.v, isNull);
+    var access = (await accessOf(strangerUserId))!;
+    expect(access.name.v, isNull);
+    expect(access.email.v, isNull);
+    result = await set(userId: strangerUserId, userAccess: TkCmsCvUserAccess());
+    expect(await accessOf(strangerUserId), isNull);
+    // A removal of no access tells nothing either.
+    result = await set(userId: strangerUserId, userAccess: TkCmsCvUserAccess());
+    expect(result.name.v, isNull);
+    expect(result.email.v, isNull);
+
+    // An app admin reads any account.
+    var docApiService = apiService.docApiService;
+    var appAdminRef = fsDatabase.appDb.fsEntityUserAccessRef(
+      fsDatabase.app,
+      memberUserId,
+    );
+    await docApiService.cvSetDoc(appAdminRef.cv()..grantAdminAccess());
+    try {
+      await signIn(memberEmail);
+      result = await set(userId: strangerUserId, userAccess: write());
+      expect(result.name.v, 'Zoé Roux');
+      expect(result.email.v, strangerEmail);
+      access = (await accessOfAsOwner(signInOwner, accessOf, strangerUserId))!;
+      expect(access.name.v, 'Zoé Roux');
+      expect(access.email.v, strangerEmail);
+    } finally {
+      await signInOwner();
+      await docApiService.cvDeleteDoc(appAdminRef);
+    }
   }, skip: skip);
 
   test('only an admin, never on itself', () async {
@@ -270,7 +346,7 @@ void testFestenaoSetUserAccessGroup(
         ..role.v = role;
       // An app role (a volunteer, the slug role): any admin of the entity.
       var volunteer = await set(
-        email: readerEmail,
+        userId: readerUserId,
         userAccess: TkCmsCvUserAccess()
           ..read.v = true
           ..role.v = 'volunteer'
@@ -319,11 +395,11 @@ void testFestenaoSetUserAccessGroup(
         // A super admin kept as is by a plain entity admin is no grant: the
         // reader made a super admin, then given a role by the owner.
         await signIn(strangerEmail);
-        await set(email: readerEmail, userAccess: withRole(roleSuperAdmin));
+        await set(userId: readerUserId, userAccess: withRole(roleSuperAdmin));
         await signInOwner();
         await expectApiError(
           () => set(
-            email: readerEmail,
+            userId: readerUserId,
             userAccess: TkCmsCvUserAccess()
               ..grantSuperAdminAccess()
               ..role.v = '$roleSuperAdmin,volunteer',

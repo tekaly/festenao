@@ -1,3 +1,6 @@
+import 'dart:math';
+
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 
 import '../design/festenao_theme_presets.dart';
@@ -54,6 +57,9 @@ class FestenaoThemePreview extends StatelessWidget {
 
   /// The height of a preview [width] wide.
   static double heightOf(double width) => width / 0.62;
+
+  /// The width of a preview [height] high.
+  static double _widthOf(double height) => height * 0.62;
 
   @override
   Widget build(BuildContext context) {
@@ -399,6 +405,9 @@ class FestenaoThemePickerScreen extends StatefulWidget {
       _FestenaoThemePickerScreenState();
 }
 
+/// The size of the mark of the app's default theme, under its name.
+const _defaultMarkFontSize = 11.0;
+
 class _FestenaoThemePickerScreenState extends State<FestenaoThemePickerScreen> {
   late final FestenaoThemeController _controller =
       widget.controller ?? FestenaoThemeController.of(context);
@@ -481,6 +490,7 @@ class _FestenaoThemePickerScreenState extends State<FestenaoThemePickerScreen> {
         Flexible(
           child: Text(
             preset.name,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
@@ -501,7 +511,9 @@ class _FestenaoThemePickerScreenState extends State<FestenaoThemePickerScreen> {
         Text(
           texts.defaultTheme,
           key: ValueKey('festenao_theme_default_${preset.id}'),
-          style: TextStyle(fontSize: 11, color: t.ink3),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: _defaultMarkFontSize, color: t.ink3),
         ),
       ],
     );
@@ -513,6 +525,19 @@ class _FestenaoThemePickerScreenState extends State<FestenaoThemePickerScreen> {
       builder: (context, constraints) {
         var columns = (constraints.maxWidth / 170).floor().clamp(2, 6);
         var t = context.festenao;
+        // A cell is twice as high as wide, more when the texts are bigger.
+        var cellWidth =
+            (constraints.maxWidth - 32 - 16 * (columns - 1)) / columns;
+        var textStyle = DefaultTextStyle.of(context).style;
+        var textScaler = MediaQuery.textScalerOf(context);
+        var nameHeight =
+            (textScaler.scale(textStyle.fontSize ?? 14) +
+                textScaler.scale(_defaultMarkFontSize)) *
+            max(textStyle.height ?? 0, 1.5);
+        var cellHeight = max(
+          cellWidth * 2,
+          FestenaoThemePreview.heightOf(cellWidth - 8) + 12 + nameHeight,
+        );
         return GridView.builder(
           key: const ValueKey('festenao_theme_grid'),
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
@@ -520,7 +545,7 @@ class _FestenaoThemePickerScreenState extends State<FestenaoThemePickerScreen> {
             crossAxisCount: columns,
             mainAxisSpacing: 16,
             crossAxisSpacing: 16,
-            childAspectRatio: 0.5,
+            mainAxisExtent: cellHeight,
           ),
           itemCount: presets.length,
           itemBuilder: (context, index) {
@@ -576,29 +601,52 @@ class _FestenaoThemePickerScreenState extends State<FestenaoThemePickerScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         var width = (constraints.maxWidth * 0.72 - 24).clamp(120.0, 320.0);
-        var height = FestenaoThemePreview.heightOf(width);
-        if (height > constraints.maxHeight - 150) {
-          height = constraints.maxHeight - 150;
-          width = height * 0.62;
-        }
-        return Column(
+        // The preview takes what the texts and the button leave, 120 high at
+        // least: a low window (a phone on its side) scrolls.
+        var textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        var minHeight = 210 + 120 * textScale;
+        var scrollBehavior = ScrollConfiguration.of(context);
+        var content = Column(
           children: [
-            SizedBox(
-              height: height + 8,
-              child: PageView.builder(
-                key: const ValueKey('festenao_theme_carousel'),
-                controller: _pages,
-                itemCount: presets.length,
-                onPageChanged: (_) => setState(() {}),
-                itemBuilder: (context, index) => Center(
-                  child: GestureDetector(
-                    onTap: () => _controller.selectPreset(presets[index]),
-                    child: FestenaoThemePreview(
-                      preset: presets[index],
-                      brightness: brightness,
-                      width: width,
-                      content: widget.previewContent,
-                      controller: _controller,
+            Flexible(
+              child: SizedBox(
+                height: FestenaoThemePreview.heightOf(width) + 8,
+                child: LayoutBuilder(
+                  builder: (context, page) => PageView.builder(
+                    key: const ValueKey('festenao_theme_carousel'),
+                    // Dragged with a mouse too (the web, a desktop).
+                    scrollBehavior: scrollBehavior.copyWith(
+                      scrollbars: false,
+                      dragDevices: {
+                        ...scrollBehavior.dragDevices,
+                        PointerDeviceKind.mouse,
+                      },
+                    ),
+                    controller: _pages,
+                    itemCount: presets.length,
+                    onPageChanged: (_) => setState(() {}),
+                    itemBuilder: (context, index) => Center(
+                      child: GestureDetector(
+                        onTap: () {
+                          _controller.selectPreset(presets[index]);
+                          // A neighbour comes to the middle.
+                          _pages.animateToPage(
+                            index,
+                            duration: const Duration(milliseconds: 250),
+                            curve: Curves.easeOut,
+                          );
+                        },
+                        child: FestenaoThemePreview(
+                          preset: presets[index],
+                          brightness: brightness,
+                          width: min(
+                            width,
+                            FestenaoThemePreview._widthOf(page.maxHeight - 8),
+                          ),
+                          content: widget.previewContent,
+                          controller: _controller,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -640,6 +688,12 @@ class _FestenaoThemePickerScreenState extends State<FestenaoThemePickerScreen> {
               },
             ),
           ],
+        );
+        return SingleChildScrollView(
+          child: SizedBox(
+            height: max(constraints.maxHeight, minHeight),
+            child: content,
+          ),
         );
       },
     );

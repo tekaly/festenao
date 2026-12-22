@@ -88,4 +88,37 @@ void main() {
       }
     });
   });
+
+  testWidgets('an email not verified is not made an admin', (tester) async {
+    await tester.runAsync(() async {
+      var firestore = newFirestoreMemory();
+      var auth = newFirebaseAuthSdbMemory() as FirebaseAuthSdb;
+      await fillDemoFirebaseUsers(auth);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FestenaoAppUserAccessScreen(
+            firestore: firestore,
+            appId: appId,
+            auth: auth,
+          ),
+        ),
+      );
+      await _settle(tester);
+      Future<void> add(String query) async {
+        await tester.tap(find.text('Add an admin'));
+        await _settle(tester);
+        await tester.enterText(find.byType(TextField), query);
+        await tester.tap(find.text('Add'));
+        await _settle(tester);
+      }
+
+      var carolRef = festenaoAppUserAccessCollection(appId).doc('carol');
+      await add('carol@example.com');
+      expect((await carolRef.get(firestore)).exists, isFalse);
+      expect(find.textContaining('did not verify this email'), findsOneWidget);
+      // By its user id, the account meant.
+      await add('carol');
+      expect((await carolRef.get(firestore)).isAdmin, isTrue);
+    });
+  });
 }

@@ -40,6 +40,7 @@ void main() {
       context,
       email: editorEmail,
       displayName: 'Eddy Editor',
+      emailVerified: true,
     );
     byIdUserId = await festenaoLocalAuthCreateUser(
       context,

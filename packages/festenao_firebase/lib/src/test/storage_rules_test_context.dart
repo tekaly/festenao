@@ -50,7 +50,9 @@ abstract class StorageRulesTestContext {
   Future<bool> canGet(String name);
 
   /// Whether the current user may list the files under [prefix] (a folder,
-  /// without the trailing `/`).
+  /// without the trailing `/`): the `list` rules matching the path [prefix]
+  /// itself, `/user/{uid}/{path=**}` for `user/<uid>`, not
+  /// `/user/{uid}/{file}`.
   Future<bool> canList(String prefix);
 
   /// Whether the current user may create [name] (missing) with [size] bytes
@@ -63,6 +65,11 @@ abstract class StorageRulesTestContext {
 
   /// Whether the current user may overwrite [name] (seed it first) with
   /// [size] bytes of [contentType].
+  ///
+  /// An upload is a `create` for the rules, over an existing file too (then
+  /// their `resource`); `update` is a change of the metadata only. Rules
+  /// allowing `create` alone let a file be replaced: to write it once they
+  /// need `resource == null`.
   Future<bool> canUpdate(
     String name, {
     int size = 3,
@@ -193,16 +200,8 @@ class StorageRulesSimTestContext extends StorageRulesTestContext {
     int size = 3,
     String contentType = 'application/octet-stream',
   }) async {
-    var object = _object(name, size, contentType);
-    var allowed = await _check(
-      RulesMethod.update,
-      name,
-      requestResource: object,
-    );
-    if (allowed) {
-      _files[name] = object;
-    }
-    return allowed;
+    // An upload over a file is a create, the file its `resource`.
+    return canCreate(name, size: size, contentType: contentType);
   }
 
   @override

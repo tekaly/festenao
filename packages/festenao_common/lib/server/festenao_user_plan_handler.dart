@@ -208,7 +208,13 @@ class FestenaoUserPlanHandler
       policy: sitePlanPolicy,
       appAdmin: appAdmin,
     );
-    var usage = await usageOf(app, userId);
+    var slugProjects =
+        (await usageOf(app, userId)).slugProjects.v ?? const <String>[];
+    // A purged project holds no place, its record is cleared by the next
+    // claim that needs it.
+    var purged = database == null
+        ? const <String>[]
+        : await _purgedProjects(_databaseOf(app), slugProjects);
     return FestenaoUserPlanApiResult()
       ..userId.v = userId
       ..createLimits.v = plan.createLimits.v
@@ -225,7 +231,7 @@ class FestenaoUserPlanHandler
       ..inGrace.v = sitePlan.inGrace
       ..effectiveSlugLimit.v = sitePlan.slugLimit
       ..effectiveAds.v = sitePlan.ads
-      ..slugProjectCount.v = usage.slugProjects.v?.length ?? 0;
+      ..slugProjectCount.v = slugProjects.length - purged.length;
   }
 
   /// Handles [festenaoUserPlanGetCommand]: their own, or anyone's for an app
@@ -334,12 +340,42 @@ class FestenaoUserPlanHandler
       database?.copyWithAppId(app) ??
       _error(HttpsErrorCode.unimplemented, 'No projects database');
 
+  /// The ones of [projectIds] that were deleted, then purged: no document
+  /// and no access row any more. The document alone does not tell: any writer
+  /// of the project can delete it, its addresses would be free to take.
+  Future<List<String>> _purgedProjects(
+    FestenaoFirestoreDatabase db,
+    Iterable<String> projectIds,
+  ) async {
+    Future<bool> isPurged(String projectId) async {
+      var project = await db.projectDb.fsEntityRef(projectId).get(firestore);
+      if (project.exists) {
+        return false;
+      }
+      var accesses = await db.projectDb
+          .fsEntityUserAccessCollectionRef(projectId)
+          .query()
+          .limit(1)
+          .get(firestore);
+      return accesses.isEmpty;
+    }
+
+    var ids = projectIds.toList();
+    var purged = await Future.wait(ids.map(isPurged));
+    return [
+      for (var (index, projectId) in ids.indexed)
+        if (purged[index]) projectId,
+    ];
+  }
+
   /// The signed in user, an admin of the project of the query, and the
-  /// project id.
+  /// project id. With [orPurgedHolder], also the user holding the place of
+  /// a project purged since.
   Future<(String, String, FestenaoFirestoreDatabase)> _projectAdminOf(
     ApiRequest apiRequest,
-    String app,
-  ) async {
+    String app, {
+    bool orPurgedHolder = false,
+  }) async {
     var userId = _requireUserId(apiRequest);
     var query = apiRequest.query<FestenaoUserPlanProjectSlugApiQuery>();
     var projectId = _requireId(query.projectId);
@@ -347,7 +383,17 @@ class FestenaoUserPlanHandler
     var access = await db.projectDb
         .fsEntityUserAccessRef(projectId, userId)
         .get(firestore);
-    if (!access.exists || !access.isAdmin) {
+    var allowed = access.exists && access.isAdmin;
+    if (!allowed && orPurgedHolder) {
+      var holder = await festenaoSlugProjectCollection(
+        app,
+      ).doc(projectId).get(firestore);
+      allowed =
+          holder.exists &&
+          holder.userId.v == userId &&
+          (await _purgedProjects(db, [projectId])).isNotEmpty;
+    }
+    if (!allowed) {
       _error(HttpsErrorCode.permissionDenied, 'Not an admin of the project');
     }
     return (userId, projectId, db);
@@ -385,6 +431,10 @@ class FestenaoUserPlanHandler
   /// who holds the project, the plan and usage of [userId] read, the limit
   /// checked, the slug claimed, the project counted.
   ///
+  /// A project purged since keeps nothing: when the limit is reached, or the
+  /// slug taken, the places and the addresses of the purged projects are
+  /// taken back first ([releaseProjectSlug]).
+  ///
   /// Throws an [ApiException]: `invalid-argument` for an invalid slug
   /// (checked before the limit), `resource-exhausted` past the limit,
   /// `already-exists` when another entity has the slug.
@@ -402,7 +452,7 @@ class FestenaoUserPlanHandler
     var holderRef = festenaoSlugProjectCollection(app).doc(projectId);
     var planRef = festenaoUserPlanCollection(app).doc(userId);
     var usageRef = festenaoUserUsageCollection(app).doc(userId);
-    try {
+    Future<void> claim() async {
       await firestore.cvRunTransaction((txn) async {
         var holder = await txn.refGet(holderRef);
         var counted = holder.exists && holder.userId.v != null;
@@ -417,10 +467,7 @@ class FestenaoUserPlanHandler
             appAdmin: appAdmin,
           );
           if (!sitePlan.canClaimSlug(projects.length)) {
-            _error(
-              HttpsErrorCode.resourceExhausted,
-              'Slug limit reached (${sitePlan.slugLimit})',
-            );
+            throw _SlugLimitReachedException(sitePlan.slugLimit);
           }
         }
         await db.txnSetProjectSlug(txn, projectId, slug);
@@ -440,21 +487,69 @@ class FestenaoUserPlanHandler
           );
         }
       });
-    } on FestenaoSlugTakenException catch (_) {
-      _error(HttpsErrorCode.alreadyExists, 'Slug taken');
-    } on FestenaoSlugInvalidException catch (_) {
-      _error(HttpsErrorCode.invalidArgument, 'Invalid slug');
+    }
+
+    for (var last = false; ; last = true) {
+      try {
+        await claim();
+        return;
+      } on _SlugLimitReachedException catch (e) {
+        if (last ||
+            !await _releasePurged(app: app, userId: userId, slug: slug)) {
+          _error(
+            HttpsErrorCode.resourceExhausted,
+            'Slug limit reached (${e.limit})',
+          );
+        }
+      } on FestenaoSlugTakenException catch (_) {
+        if (last ||
+            !await _releasePurged(app: app, userId: userId, slug: slug)) {
+          _error(HttpsErrorCode.alreadyExists, 'Slug taken');
+        }
+      } on FestenaoSlugInvalidException catch (_) {
+        _error(HttpsErrorCode.invalidArgument, 'Invalid slug');
+      }
     }
   }
 
+  /// Takes back what the purged projects still hold among the places of
+  /// [userId], and [slug] when it is the address of one. True when there was
+  /// one.
+  Future<bool> _releasePurged({
+    required String app,
+    required String userId,
+    required String slug,
+  }) async {
+    var db = _databaseOf(app);
+    var usage = await usageOf(app, userId);
+    var doc = await db.slugRegistry().resolve(slug);
+    var purged = await _purgedProjects(db, {
+      ...?usage.slugProjects.v,
+      if (doc != null && doc.entityType.v == festenaoProjectSlugEntityType)
+        ?doc.entityId.v,
+    });
+    for (var projectId in purged) {
+      await _releaseProjectSlug(
+        app: app,
+        projectId: projectId,
+        purgedOnly: true,
+      );
+    }
+    return purged.isNotEmpty;
+  }
+
   /// Handles [festenaoUserPlanReleaseProjectSlugCommand]: the signed in
-  /// user, an admin of the project, takes its public addresses back
-  /// ([releaseProjectSlug]).
+  /// user, an admin of the project (or the holder of its place once it is
+  /// purged), takes its public addresses back ([releaseProjectSlug]).
   Future<FestenaoUserPlanApiResult> onReleaseProjectSlugCommand(
     ApiRequest apiRequest,
   ) async {
     var app = _appOf(apiRequest);
-    var (userId, projectId, _) = await _projectAdminOf(apiRequest, app);
+    var (userId, projectId, _) = await _projectAdminOf(
+      apiRequest,
+      app,
+      orPurgedHolder: true,
+    );
     await releaseProjectSlug(app: app, projectId: projectId);
     return await _resultOf(app, userId);
   }
@@ -464,20 +559,78 @@ class FestenaoUserPlanHandler
   /// of the user holding it: in one transaction, the holder and their usage
   /// read, the registry entries and the project's slugs cleared, the place
   /// freed. Returns the slugs released.
+  ///
+  /// The addresses are the ones of the registry, that the server only (and
+  /// the holders of the slug role) writes: any writer of the project can
+  /// change the ones of its document. The project may be purged already.
   Future<List<String>> releaseProjectSlug({
     required String app,
     required String projectId,
+  }) => _releaseProjectSlug(app: app, projectId: projectId);
+
+  /// [releaseProjectSlug]; [purgedOnly], nothing when the project exists.
+  Future<List<String>> _releaseProjectSlug({
+    required String app,
+    required String projectId,
+    bool purgedOnly = false,
+  }) async {
+    var db = _databaseOf(app);
+    var registry = db.slugRegistry();
+    Future<List<String>> registrySlugs() async => [
+      for (var doc in await registry.slugsOf(
+        festenaoProjectSlugEntityType,
+        projectId,
+      ))
+        doc.slug,
+    ];
+    var released = <String>{};
+    var slugs = await registrySlugs();
+    // A transaction runs no query: an address claimed between the query and
+    // the transaction is taken back by another one.
+    for (var i = 0; i < 5; i++) {
+      released.addAll(
+        await _releaseSlugs(
+          app: app,
+          projectId: projectId,
+          slugs: slugs,
+          purgedOnly: purgedOnly,
+        ),
+      );
+      slugs = await registrySlugs();
+      if (slugs.isEmpty) {
+        break;
+      }
+    }
+    return released.toList();
+  }
+
+  /// The transaction of [_releaseProjectSlug], for the [slugs] read.
+  Future<List<String>> _releaseSlugs({
+    required String app,
+    required String projectId,
+    required List<String> slugs,
+    required bool purgedOnly,
   }) async {
     var db = _databaseOf(app);
     var holderRef = festenaoSlugProjectCollection(app).doc(projectId);
     return await firestore.cvRunTransaction((txn) async {
+      if (purgedOnly) {
+        var project = await txn.refGet(db.projectDb.fsEntityRef(projectId));
+        if (project.exists) {
+          return const <String>[];
+        }
+      }
       var holder = await txn.refGet(holderRef);
       var holderId = holder.exists ? holder.userId.v : null;
       var usageRef = holderId == null
           ? null
           : festenaoUserUsageCollection(app).doc(holderId);
       var usage = usageRef == null ? null : await txn.refGet(usageRef);
-      var released = await db.txnReleaseProjectSlugs(txn, projectId);
+      var released = await db.txnReleaseProjectSlugs(
+        txn,
+        projectId,
+        slugs: slugs,
+      );
       if (holder.exists) {
         txn.refDelete(holderRef);
       }
@@ -494,4 +647,11 @@ class FestenaoUserPlanHandler
       return released;
     });
   }
+}
+
+/// The limit of a claim is reached, thrown out of its transaction.
+class _SlugLimitReachedException implements Exception {
+  final int? limit;
+
+  _SlugLimitReachedException(this.limit);
 }

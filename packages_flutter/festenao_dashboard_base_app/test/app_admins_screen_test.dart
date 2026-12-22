@@ -49,6 +49,7 @@ void main() {
       context,
       email: addedEmail,
       displayName: 'Added Admin',
+      emailVerified: true,
     );
     publisherId = await festenaoLocalAuthCreateUser(
       context,

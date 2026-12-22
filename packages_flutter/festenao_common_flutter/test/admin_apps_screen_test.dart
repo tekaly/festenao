@@ -151,6 +151,29 @@ void main() {
     expect(await admin.emailInvites(admin.appAccess, 'my-app'), isEmpty);
     expect(find.text('Pending email invites'), findsNothing);
 
+    // An account that did not verify its email is not given the access of its
+    // address: invited too, the access of an account given by its user id.
+    await tester.tap(find.text('Add a user'));
+    await _settle(tester);
+    await tester.enterText(find.byType(TextField), 'carol@example.com');
+    await tester.tap(find.text('Give'));
+    await _settle(tester);
+    expect(await grantOf(admin.appAccess, 'my-app', 'carol'), isNull);
+    expect(find.text('Invite by email?'), findsOneWidget);
+    expect(find.textContaining('did not verify this address'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await _settle(tester);
+    expect(await admin.emailInvites(admin.appAccess, 'my-app'), isEmpty);
+    await tester.tap(find.text('Add a user'));
+    await _settle(tester);
+    await tester.enterText(find.byType(TextField), 'carol');
+    await tester.tap(find.text('Give'));
+    await _settle(tester);
+    expect(await grantOf(admin.appAccess, 'my-app', 'carol'), isNotNull);
+    await admin.setUserAccess(admin.appAccess, 'my-app', 'carol', grant: null);
+    await tester.tap(find.byTooltip('Reload'));
+    await _settle(tester);
+
     // Made a mere admin, then removed.
     await tester.tap(find.byType(PopupMenuButton<String>));
     await _settle(tester);
@@ -191,6 +214,45 @@ void main() {
     await _settle(tester);
     expect(await grantOf(admin.appAccess, 'my-app', 'alice'), isNull);
     expect(find.text('No user has an access yet'), findsOneWidget);
+  });
+
+  _testWidgets('a user found by an email not verified', (tester) async {
+    await setUpData();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AdminAppsScreen(admin: admin, auth: auth),
+      ),
+    );
+    await _settle(tester);
+    Future<void> findUser(String query) async {
+      await tester.tap(find.byTooltip('Find a user'));
+      await _settle(tester);
+      await tester.enterText(find.byType(TextField), query);
+      await tester.tap(find.text('Find'));
+      await _settle(tester);
+    }
+
+    // Its accesses are not opened before the admin confirms.
+    await findUser('carol@example.com');
+    expect(find.text('Email not verified'), findsOneWidget);
+    expect(find.text('Give an app access'), findsNothing);
+    await tester.tap(find.text('Cancel'));
+    await _settle(tester);
+    expect(find.text('Give an app access'), findsNothing);
+    await findUser('carol@example.com');
+    await tester.tap(find.text('Open'));
+    await _settle(tester);
+    expect(find.text('Give an app access'), findsOneWidget);
+    await tester.pageBack();
+    await _settle(tester);
+
+    // A verified one, or an account given by its id, is.
+    await findUser('alice@example.com');
+    expect(find.text('Give an app access'), findsOneWidget);
+    await tester.pageBack();
+    await _settle(tester);
+    await findUser('carol');
+    expect(find.text('Give an app access'), findsOneWidget);
   });
 
   _testWidgets('project users and a user across the apps', (tester) async {

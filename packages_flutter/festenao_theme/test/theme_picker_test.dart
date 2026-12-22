@@ -1,5 +1,6 @@
 import 'package:festenao_theme/design.dart';
 import 'package:festenao_theme/switcher.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -193,6 +194,108 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Default'), findsOneWidget);
+    });
+  });
+
+  group('any window', () {
+    /// Opens the picker in a window of [size], the texts scaled by [scale].
+    Future<FestenaoThemeController> openPicker(
+      WidgetTester tester, {
+      required FestenaoThemePickerLayout layout,
+      Size size = const Size(1000, 800),
+      double scale = 1,
+    }) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      var controller = _controller();
+      await tester.pumpWidget(
+        FestenaoThemeBuilder(
+          controller: controller,
+          builder: (context, controller) => MaterialApp(
+            theme: controller.theme,
+            home: FestenaoThemePickerScreen(
+              controller: controller,
+              layout: layout,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return controller;
+    }
+
+    for (var layout in FestenaoThemePickerLayout.values) {
+      testWidgets('${layout.name}: no overflow', (tester) async {
+        for (var size in const [
+          Size(320, 568),
+          Size(360, 640),
+          Size(411, 890),
+          Size(640, 360),
+          Size(800, 260),
+          Size(1280, 800),
+        ]) {
+          for (var scale in [1.0, 1.3, 2.0]) {
+            await openPicker(tester, layout: layout, size: size, scale: scale);
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: '${layout.name} $size x$scale',
+            );
+            // Not squeezed to nothing.
+            expect(
+              tester.getSize(find.byType(FestenaoThemePreview).first).height,
+              greaterThan(100),
+              reason: '${layout.name} $size x$scale',
+            );
+            await tester.pumpWidget(const SizedBox());
+          }
+        }
+      });
+    }
+
+    testWidgets('the carousel is dragged with a mouse', (tester) async {
+      var controller = await openPicker(
+        tester,
+        layout: FestenaoThemePickerLayout.carousel,
+      );
+      var first = controller.preset;
+      await tester.drag(
+        find.byKey(const ValueKey('festenao_theme_carousel')),
+        const Offset(-600, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('festenao_theme_use')));
+      await tester.pumpAndSettle();
+      expect(controller.preset.id, isNot(first.id));
+    });
+
+    testWidgets('a tap on the next preview selects and shows it', (
+      tester,
+    ) async {
+      var controller = await openPicker(
+        tester,
+        layout: FestenaoThemePickerLayout.carousel,
+        size: const Size(411, 890),
+      );
+      var next = controller.presets[1];
+      expect(find.text(next.name), findsNothing);
+      // The edge of the next preview, on the right.
+      await tester.tapAt(
+        Offset(
+          405,
+          tester
+              .getCenter(find.byKey(const ValueKey('festenao_theme_carousel')))
+              .dy,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(controller.preset.id, next.id);
+      expect(find.text(next.name), findsOneWidget);
+      expect(find.text('Current theme'), findsOneWidget);
     });
   });
 }

@@ -109,6 +109,7 @@ void main() {
       context,
       email: 'added@test.local',
       displayName: 'Added User',
+      emailVerified: true,
     );
     var bloc = ProjectSdbShareScreenBloc(
       projectId: entityId,
@@ -125,7 +126,9 @@ void main() {
       read: true,
     );
     expect(result.userId.v, userId);
-    expect(result.name.v, 'Added User');
+    // Its name is not told before it has an access.
+    expect(result.name.v, isNull);
+    expect(result.email.v, 'added@test.local');
     expect(result.isWrite, isTrue);
     expect(result.isAdmin, isFalse);
     expect(bloc.state.value.emailInvites ?? [], isEmpty);

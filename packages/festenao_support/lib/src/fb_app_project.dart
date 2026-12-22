@@ -222,6 +222,10 @@ class FestenaoFbAppProject {
   }
 
   /// The user of [email], or null when no account has it.
+  ///
+  /// Its [UserRecord.emailVerified] tells whether it is the owner of the
+  /// address: anyone can open an account with the email of someone else, no
+  /// access is given to one found by an email it did not verify.
   Future<UserRecord?> findUserByEmail(String email) async =>
       (await auth).getUserByEmail(email.trim());
 

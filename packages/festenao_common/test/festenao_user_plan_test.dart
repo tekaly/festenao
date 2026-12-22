@@ -159,6 +159,28 @@ void main() {
     );
   });
 
+  test('a create sent again, counted once', () async {
+    await festenaoLocalAuthSignInVerified(context, 'again@test.local');
+    Future<int> createCount() async =>
+        (await client.getCreateLimit()).createCount.v!;
+    Future<void> send() => client.createEntity(
+      entity: FsProject()..name.v = 'Encore',
+      entityId: 'create_again',
+    );
+    await send();
+    expect(await createCount(), 1);
+    await send();
+    expect(await createCount(), 1);
+    // The first try interrupted before its creator was recorded.
+    await festenaoEntityCreatorCollection(
+      _limitedApp,
+      'project',
+    ).doc('create_again').delete(databaseOf(_limitedApp).firestore);
+    expect(await createCount(), 0);
+    await send();
+    expect(await createCount(), 1);
+  });
+
   test('counted per app', () async {
     await festenaoLocalAuthSignInVerified(context, 'two.apps@test.local');
     var otherClient = projectClientOf(_otherApp);
@@ -580,6 +602,137 @@ void main() {
       HttpsErrorCode.resourceExhausted,
     ]);
     expect((await planClient.get()).slugProjectCount.v, 1);
+  });
+
+  test('the site plan: the addresses of the registry released', () async {
+    var userId = await festenaoLocalAuthSignInVerified(
+      context,
+      'registry@test.local',
+    );
+    var db = databaseOf(_limitedApp);
+    var first = await create('Registre 1');
+    var second = await create('Registre 2');
+    await planClient.claimProjectSlug(projectId: first, slug: 'registre');
+    await planClient.claimProjectSlug(projectId: first, slug: 'registre-2027');
+    // Any writer of a project writes its document, the server does not read
+    // its slugs there.
+    await db.projectDb
+        .fsEntityRef(first)
+        .set(
+          db.firestore,
+          FsProject()
+            ..slug.v = null
+            ..slugs.v = null,
+          SetOptions(merge: true),
+        );
+    expect(
+      await userPlanHandler.releaseProjectSlug(
+        app: _limitedApp,
+        projectId: first,
+      ),
+      unorderedEquals(['registre', 'registre-2027']),
+    );
+    expect(await db.resolveProjectSlug('registre'), isNull);
+    expect(await db.resolveProjectSlug('registre-2027'), isNull);
+    expect(
+      (await userPlanHandler.usageOf(_limitedApp, userId)).slugProjects.v,
+      isNull,
+    );
+    // The place is free, one address lives.
+    await planClient.claimProjectSlug(projectId: second, slug: 'registre');
+    expect(await db.resolveProjectSlug('registre'), second);
+    expect((await planClient.get()).slugProjectCount.v, 1);
+  });
+
+  test('the site plan: a purged project holds nothing', () async {
+    var userId = await festenaoLocalAuthSignInVerified(
+      context,
+      'purged@test.local',
+    );
+    var db = databaseOf(_limitedApp);
+    Future<String> claimedThenPurged(String slug) async {
+      var projectId = await create('Purge $slug');
+      await planClient.claimProjectSlug(projectId: projectId, slug: slug);
+      await client.deleteEntity(entityId: projectId);
+      await client.purgeEntity(entityId: projectId);
+      return projectId;
+    }
+
+    // Another festival, its own address.
+    var purged = await claimedThenPurged('purge-1');
+    expect(await db.resolveProjectSlug('purge-1'), purged);
+    var plan = await planClient.get();
+    expect(plan.slugProjectCount.v, 0);
+    expect(plan.canClaimSlug, isTrue);
+    var next = await create('Purge suivant');
+    plan = await planClient.claimProjectSlug(projectId: next, slug: 'purge-2');
+    expect(plan.slugProjectCount.v, 1);
+    expect(await db.resolveProjectSlug('purge-1'), isNull);
+    expect(await db.resolveProjectSlug('purge-2'), next);
+    expect(
+      (await userPlanHandler.usageOf(_limitedApp, userId)).slugProjects.v,
+      [next],
+    );
+    await client.deleteEntity(entityId: next);
+    await client.purgeEntity(entityId: next);
+
+    // The same address, by someone else.
+    await festenaoLocalAuthSignInVerified(context, 'purged.other@test.local');
+    var other = await create('Purge autre');
+    await planClient.claimProjectSlug(projectId: other, slug: 'purge-2');
+    expect(await db.resolveProjectSlug('purge-2'), other);
+    expect(
+      (await userPlanHandler.usageOf(_limitedApp, userId)).slugProjects.v,
+      isNull,
+    );
+
+    // Released by its holder, by nobody else, and by the server.
+    await festenaoLocalAuthSignInVerified(context, 'purged@test.local');
+    purged = await claimedThenPurged('purge-3');
+    await festenaoLocalAuthSignInVerified(context, 'purged.other@test.local');
+    await expectApiError(
+      () => planClient.releaseProjectSlug(projectId: purged),
+      HttpsErrorCode.permissionDenied,
+    );
+    expect(await db.resolveProjectSlug('purge-3'), purged);
+    await festenaoLocalAuthSignInVerified(context, 'purged@test.local');
+    plan = await planClient.releaseProjectSlug(projectId: purged);
+    expect(plan.slugProjectCount.v, 0);
+    expect(await db.resolveProjectSlug('purge-3'), isNull);
+    purged = await claimedThenPurged('purge-4');
+    expect(
+      await userPlanHandler.releaseProjectSlug(
+        app: _limitedApp,
+        projectId: purged,
+      ),
+      ['purge-4'],
+    );
+    expect(
+      (await userPlanHandler.usageOf(_limitedApp, userId)).slugProjects.v,
+      isNull,
+    );
+  });
+
+  test('the site plan: a document deleted by a writer, not a purge', () async {
+    await festenaoLocalAuthSignInVerified(context, 'deleted.doc@test.local');
+    var db = databaseOf(_limitedApp);
+    var projectId = await create('Document');
+    await planClient.claimProjectSlug(projectId: projectId, slug: 'document');
+    // The rules let any writer of the project do it.
+    await db.projectDb.fsEntityRef(projectId).delete(db.firestore);
+    expect((await planClient.get()).slugProjectCount.v, 1);
+    await festenaoLocalAuthSignInVerified(context, 'doc.writer@test.local');
+    var other = await create('Document volé');
+    await expectApiError(
+      () => planClient.claimProjectSlug(projectId: other, slug: 'document'),
+      HttpsErrorCode.alreadyExists,
+    );
+    expect(await db.resolveProjectSlug('document'), projectId);
+    // Its admin takes the address back.
+    await festenaoLocalAuthSignInVerified(context, 'deleted.doc@test.local');
+    var plan = await planClient.releaseProjectSlug(projectId: projectId);
+    expect(plan.slugProjectCount.v, 0);
+    expect(await db.resolveProjectSlug('document'), isNull);
   });
 
   test('signed in only', () async {

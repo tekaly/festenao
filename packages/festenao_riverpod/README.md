@@ -61,7 +61,7 @@ void main() {
 | `festenaoFirebaseContextProvider` (auth, firestore) | none: override it with `festenaoFirebaseContextOverrides(context)`, which binds the app provider too |
 | `festenaoFirebaseAuthProvider`, `festenaoFirestoreProvider`, `festenaoFirebaseUserProvider`, `festenaoFirebaseUserIdProvider`, `festenaoFbIdentityProvider` | derived from the context |
 | `festenaoFbIdentityAuthKeeperProvider` | a `FestenaoFbIdentityAuthKeeper` on the auth, a user only, not started; override it with the keeper the bootstrap started, or one with `allowServiceAccount: true` |
-| `festenaoFbSignedInIdentityProvider`, `festenaoFirebaseSignedInUserProvider` | `festenaoFbIdentityProvider` and the user, never null: signing in anonymously first when nobody is |
+| `festenaoFbSignedInIdentityProvider`, `festenaoFirebaseSignedInUserProvider` | `festenaoFbIdentityProvider` and the user, never null: signing in anonymously first when nobody is; to watch (before an action, `ref.read(festenaoFbIdentityAuthKeeperProvider).ensureSignedIn()`) |
 | `festenaoUserProjectsSdbManagerProvider` | none: override it with `festenaoUserProjectsSdbManagerOverride(factory:, app:)` |
 | `festenaoUserProjectsSdbProvider` | the manager's current per user database |
 

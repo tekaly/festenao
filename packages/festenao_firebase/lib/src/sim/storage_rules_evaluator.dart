@@ -80,7 +80,9 @@ class StorageRulesObject {
 
 /// A storage request to evaluate.
 class StorageRulesRequest {
-  /// The concrete method (`get`, `list`, `create`, `update` or `delete`).
+  /// The concrete method (`get`, `list`, `create`, `update` or `delete`): an
+  /// upload is a `create`, over an existing object ([resource]) too, `update`
+  /// is a change of the metadata only.
   final RulesMethod method;
 
   /// The object name; for `list`, the prefix listed (`app/a/media`, without
@@ -122,11 +124,15 @@ class StorageRulesRequest {
 }
 
 /// Evaluates [StorageRules] against requests, with the semantics of
-/// [RulesEvaluator] (any matching `allow` grants, evaluation errors deny,
-/// unbound wildcards on `list`): an object name matches the patterns of the
+/// [RulesEvaluator] (any matching `allow` grants, evaluation errors deny):
+/// an object name, or the prefix of a `list`, matches the patterns of the
 /// `/b/{bucket}/o` block, `firestore.get()` and `firestore.exists()` read the
 /// documents through a [RulesDocumentReader], two documents at most per
 /// request (the limit of the cross-service rules).
+///
+/// A `list` matches its prefix itself, as in the storage emulator, not an
+/// object under it: listing `user/a` matches `/user/{uid}/{path=**}` (an
+/// empty `path`) and `/user/{uid}`, not `/user/{uid}/{file}`.
 class StorageRulesEvaluator {
   /// The rules.
   final StorageRules rules;
@@ -146,8 +152,7 @@ class StorageRulesEvaluator {
     RulesDocumentReader? firestore,
   }) async {
     var segments = request.name.split('/').where((s) => s.isNotEmpty).toList();
-    var isList = request.method == RulesMethod.list;
-    if (!isList && segments.isEmpty) {
+    if (request.method != RulesMethod.list && segments.isEmpty) {
       throw ArgumentError.value(request.name, 'name', 'An object name');
     }
     var auth = request.auth;
@@ -170,7 +175,7 @@ class StorageRulesEvaluator {
     var matches = <_MatchedBlock>[];
     _collectMatches(
       rules.objects,
-      [...segments, if (isList) RulesUnbound.instance],
+      segments,
       {'bucket': request.bucket},
       matches,
       root: true,

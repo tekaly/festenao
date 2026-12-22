@@ -59,7 +59,9 @@ class FestenaoEntityHandlerOptions {
   /// always need one).
   final bool requireVerifiedEmail;
 
-  /// Custom ID generator function.
+  /// Custom ID generator function, for a create request without an id (the
+  /// festenao client, `FestenaoApiFsEntityClient.createEntity`, chooses one,
+  /// to create a single entity when it sends the request again).
   final String Function()? customIdGenerator;
 
   /// The condition added to making an entity public (or private again), on
@@ -82,6 +84,11 @@ class FestenaoEntityHandlerOptions {
   /// entity freeing its place.
   final FestenaoEntityCreateLimit? createLimit;
 }
+
+/// How long after its creation an entity may be the one of a create request
+/// sent again: the tries of a client, each waiting for its answer (about a
+/// minute at most).
+const _createRetryDelay = Duration(minutes: 5);
 
 /// The roles only a holder (or an app super admin) grants through the api:
 /// `super_admin`.
@@ -462,7 +469,9 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
 
   /// Handles the create entity command, any signed in user; an override
   /// checking more declares it in [createAccess]. An `entityId` given that
-  /// an entity already has is refused (`already-exists`), nothing counted.
+  /// an entity already has is refused (`already-exists`), nothing counted,
+  /// unless that entity is the one of this very request, sent again because
+  /// its answer was lost ([_isCreateRetry]): it is answered then.
   Future<FsCmsEntityCreateApiResult> onCreateCommand(
     ApiRequest apiRequest,
   ) async {
@@ -475,12 +484,15 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
         await _requireCreateRight(userId);
       }
       var entityId = _optionalId(query.entityId);
-      if (entityId != null) {
-        await _requireNewEntityId(entityId);
-      }
       //var entity = entityAccess.fsEntityRef(entityId).cv()..fsDataFromJsonMap(firestore, query.data.v!);
       var model = documentDataMapFromJsonMap(firestore, asModel(query.data.v!));
       var entity = model.cv<T>();
+      if (entityId != null) {
+        var created = await _createdByFormerTry(entityId, userId, entity);
+        if (created != null) {
+          return created;
+        }
+      }
       var createLimit = options.createLimit;
       if (createLimit != null) {
         var limit = await getCreateLimit(userId, createLimit: createLimit());
@@ -506,34 +518,80 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
       } on StateError catch (_) {
         // Created meanwhile (the transaction checks it again).
         if (entityId != null) {
-          _entityIdTaken(entityId);
+          var created = await _createdByFormerTry(entityId, userId, entity);
+          if (created != null) {
+            return created;
+          }
         }
         rethrow;
       }
-      if (createLimit != null) {
-        await _creatorRef(entityId).set(
-          firestore,
-          FsFestenaoEntityCreator()
-            ..userId.v = userId
-            ..created.v = Timestamp.now(),
-        );
-      }
-      var path = entityAccess.fsEntityRef(entityId).path;
-      var result = FsCmsEntityCreateApiResult()
-        ..entityId.setValue(entityId)
-        ..entity.v = entity.fsDataToJsonMap()
-        ..path.v = path;
-      return result;
+      await _setCreator(entityId, userId);
+      return _createResult(entityId, entity);
     }
   }
 
-  /// Refuses (`already-exists`) an [entityId] an entity has, deleted or
-  /// not.
-  Future<void> _requireNewEntityId(String entityId) async {
+  /// Records who created [entityId], with a create limit.
+  Future<void> _setCreator(String entityId, String userId) async {
+    if (options.createLimit != null) {
+      await _creatorRef(entityId).set(
+        firestore,
+        FsFestenaoEntityCreator()
+          ..userId.v = userId
+          ..created.v = Timestamp.now(),
+      );
+    }
+  }
+
+  FsCmsEntityCreateApiResult _createResult(String entityId, T entity) =>
+      FsCmsEntityCreateApiResult()
+        ..entityId.setValue(entityId)
+        ..entity.v = entity.fsDataToJsonMap()
+        ..path.v = entityAccess.fsEntityRef(entityId).path;
+
+  /// Null when no entity has the id [entityId]; the answer of the create
+  /// when the one having it was created by the same request of [userId] sent
+  /// before ([_isCreateRetry]); refused (`already-exists`) otherwise, deleted
+  /// or not.
+  Future<FsCmsEntityCreateApiResult?> _createdByFormerTry(
+    String entityId,
+    String userId,
+    T entity,
+  ) async {
     var existing = await entityAccess.fsEntityRef(entityId).get(firestore);
-    if (existing.exists) {
+    if (!existing.exists) {
+      return null;
+    }
+    if (!await _isCreateRetry(existing, userId, entity)) {
       _entityIdTaken(entityId);
     }
+    // Maybe interrupted before its creator was recorded.
+    if (options.createLimit != null &&
+        !(await _creatorRef(entityId).get(firestore)).exists) {
+      await _setCreator(entityId, userId);
+    }
+    return _createResult(entityId, existing);
+  }
+
+  /// True when [existing] is what the creation of [entity] by [userId] made a
+  /// moment ago: alive, created in the last minutes ([_createRetryDelay]),
+  /// [userId] its admin, holding all the data of [entity] unchanged.
+  Future<bool> _isCreateRetry(T existing, String userId, T entity) async {
+    var created = existing.created.v;
+    if (created == null ||
+        existing.deleted.v == true ||
+        Timestamp.now().difference(created) > _createRetryDelay) {
+      return false;
+    }
+    var existingData = existing.fsDataToJsonMap();
+    var data = entity.fsDataToJsonMap()
+      // Set by the server when missing, maybe rounded once stored.
+      ..remove(existing.created.name);
+    if (!data.entries.every(
+      (entry) => cvValuesAreEqual(existingData[entry.key], entry.value),
+    )) {
+      return false;
+    }
+    return await _isEntityAdmin(existing.id, userId);
   }
 
   Never _entityIdTaken(String entityId) {
@@ -1268,11 +1326,18 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
   ///
   /// The user is found by id or, when none is given, by email: an email
   /// without an account is `not-found` (the app then sends an email invite).
+  /// So is an account whose email is not verified, with the very same answer:
+  /// anyone opens an account with the email of someone else, the access would
+  /// go to them (the invite, accepted with a verified email only, does not).
   /// The caller cannot change its own access (`leave-entity` exists), grants
   /// only the roles it may ([_requireRolesGrantable]) and changes a super
-  /// admin only when it holds that role too (or is an app super admin). The
-  /// name and the email of the account are written in the access (both
-  /// sides), for the admins listing it.
+  /// admin only when it holds that role too (or is an app super admin).
+  ///
+  /// The name and the email of the account are written in the access (both
+  /// sides), for the admins listing it, and answered, when the caller may
+  /// read them ([onGetUserInfoCommand]): an app admin, or an account that had
+  /// an access to the entity before this call. Otherwise only the email the
+  /// caller found it by is.
   Future<FsCmsEntitySetUserAccessApiResult<T>> onSetUserAccessCommand(
     ApiRequest apiRequest,
   ) async {
@@ -1282,9 +1347,11 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
     var entityId = _requireId(query.entityId);
     await _requireEntityOrAppAdmin(entityId, callerUserId);
     UserRecord user;
+    var foundByEmail = false;
     if (_optionalId(query.userId) case var userId?) {
       user = await _requireUser(userId);
     } else {
+      foundByEmail = true;
       var email = tkCmsNormalizeInviteEmail(query.email.v);
       if (email == null) {
         throw (ApiError()
@@ -1295,7 +1362,9 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
       }
       var auth = app.firebaseContext.authOrNull;
       var found = await auth?.getUserByEmail(email);
-      if (found == null) {
+      // Not verified: maybe not the owner of the address. The answer of an
+      // unknown email, nothing tells that the account exists.
+      if (found == null || !found.emailVerified) {
         throw (ApiError()
               ..code.v = HttpsErrorCode.notFound
               ..message.v = 'No account for $email'
@@ -1331,10 +1400,15 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
         TkCmsCvUserAccess()..role.v = roleSuperAdmin,
       );
     }
+    // As onGetUserInfoCommand: an entity admin does not look up an arbitrary
+    // account by giving it an access.
+    var infoAllowed = current.exists || await _isAppAdmin(callerUserId);
+    var name = infoAllowed ? user.displayName : null;
+    var email = infoAllowed || foundByEmail ? user.email : null;
     var result = FsCmsEntitySetUserAccessApiResult<T>()
       ..userId.v = userId
-      ..name.setValue(user.displayName)
-      ..email.setValue(user.email);
+      ..name.setValue(name)
+      ..email.setValue(email);
     if (!userAccess.isRead) {
       await entityAccess.setEntityUserAccess(
         entityId: entityId,
@@ -1345,8 +1419,8 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
     }
     current
       ..copyAccessFrom(userAccess)
-      ..name.setValue(user.displayName)
-      ..email.setValue(user.email);
+      ..name.setValue(name)
+      ..email.setValue(email);
     await entityAccess.setEntityUserAccess(
       entityId: entityId,
       userId: userId,

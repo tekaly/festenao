@@ -259,9 +259,10 @@ Future<void> runThemedApp(Prefs prefs) async {
 ```
 
 - `FestenaoThemeController`: `presets` (never empty), `preset` (the chosen
-  one, the first offered when the stored one is not offered any more),
-  `mode`, `theme` / `darkTheme` (built once per preset), `selectPreset`,
-  `nextPreset`, `selectMode`, `nextMode`, `load`.
+  one, `defaultPreset` when the stored one is not offered any more),
+  `defaultPreset` (`initial` when given, else the first offered), `mode`,
+  `theme` / `darkTheme` (built once per preset), `selectPreset`,
+  `nextPreset`, `resetToDefault`, `selectMode`, `nextMode`, `load`.
 - `FestenaoThemeStore`: `from(read:, write:)` on any preferences, `memory()`
   for tests and demos. Each change is written at once, not awaited.
 - The widgets speak English, or French under a French locale

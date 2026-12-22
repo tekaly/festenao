@@ -90,15 +90,28 @@ List<PopupMenuEntry<String>> _accessMenuItems(
   const PopupMenuItem(value: 'revoke', child: Text('Remove the access')),
 ];
 
+/// A user found by [_findUser].
+typedef _FoundUser = ({
+  String userId,
+  String? email,
+  String? name,
+
+  /// Found by an email its account did not verify: maybe the account of
+  /// someone else than the owner of the address, see [_unverifiedMessage].
+  bool emailNotVerified,
+});
+
+/// Why the account [userId] found by [email] is not taken as is.
+String _unverifiedMessage(String email, String userId) =>
+    'The account of $email ($userId) did not verify this address: anyone can '
+    'open an account with the email of someone else.';
+
 /// The user found by [query] (an email or a user id) with [auth], the user id
 /// itself without one.
-Future<({String userId, String? email, String? name})> _findUser(
-  FirebaseAuth? auth,
-  String query,
-) async {
+Future<_FoundUser> _findUser(FirebaseAuth? auth, String query) async {
   query = query.trim();
   if (auth == null) {
-    return (userId: query, email: null, name: null);
+    return (userId: query, email: null, name: null, emailNotVerified: false);
   }
   var entry = await FirebaseUsersExplorer(auth: auth).find(query);
   if (entry == null) {
@@ -108,6 +121,7 @@ Future<({String userId, String? email, String? name})> _findUser(
     userId: entry.uid,
     email: entry.email,
     name: entry.record.displayName,
+    emailNotVerified: entry.uid != query && !entry.record.emailVerified,
   );
 }
 
@@ -165,6 +179,20 @@ class _AdminAppsScreenState extends State<AdminAppsScreen> {
       var user = await _findUser(widget.auth, query);
       if (!mounted) {
         return;
+      }
+      if (user.emailNotVerified) {
+        // Accesses are given in the screen opened.
+        var confirmed = await _confirm(
+          context,
+          title: 'Email not verified',
+          message:
+              '${_unverifiedMessage(query.trim(), user.userId)} Open its '
+              'accesses?',
+          confirmText: 'Open',
+        );
+        if (!confirmed || !mounted) {
+          return;
+        }
       }
       await goToAdminUserAccessScreen(
         context,
@@ -567,7 +595,7 @@ class _AdminEntityUserAccessScreenState
     }
     var (query, grant) = result;
     query = query.trim();
-    ({String userId, String? email, String? name}) user;
+    _FoundUser user;
     try {
       user = await _findUser(widget.auth, query);
     } on StateError catch (e) {
@@ -584,6 +612,12 @@ class _AdminEntityUserAccessScreenState
       }
       return;
     }
+    if (mounted && user.emailNotVerified) {
+      // The access would go to whoever opened the account: the invite needs
+      // the address verified.
+      await _invite(query, grant, unverifiedUserId: user.userId);
+      return;
+    }
     if (mounted) {
       await _set(
         user.userId,
@@ -595,13 +629,22 @@ class _AdminEntityUserAccessScreenState
     }
   }
 
-  /// [email] has no account: invited by email once confirmed.
-  Future<void> _invite(String email, FestenaoUserAccessGrant grant) async {
+  /// [email] has no account, or one that did not verify it
+  /// ([unverifiedUserId]): invited by email once confirmed.
+  Future<void> _invite(
+    String email,
+    FestenaoUserAccessGrant grant, {
+    String? unverifiedUserId,
+  }) async {
+    var reason = unverifiedUserId == null
+        ? 'No account for $email.'
+        : '${_unverifiedMessage(email, unverifiedUserId)} To give this account '
+              'the access anyway, add it by its user id.';
     var confirmed = await _confirm(
       context,
       title: 'Invite by email?',
       message:
-          'No account for $email. Invite it as ${grant.label} of '
+          '$reason Invite it as ${grant.label} of '
           '${widget.entityId}? No email is sent from here: the app offers '
           'the invite when $email signs in with this verified address.',
       confirmText: 'Invite',

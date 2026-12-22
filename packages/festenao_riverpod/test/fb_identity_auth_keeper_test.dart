@@ -260,6 +260,35 @@ void main() {
       expect((await firebaseContext.auth.onCurrentUser.first)?.uid, user.uid);
     });
 
+    test('the keeper before an action, nobody listening', () async {
+      var firebaseContext = await initFirebaseServicesLocalSdb(
+        sdbFactory: newSdbFactoryMemory(),
+        projectId: 'festenao-riverpod-action-test',
+      ).init();
+      var auth = firebaseContext.auth;
+      var container = ProviderContainer(
+        overrides: [...festenaoFirebaseContextOverrides(firebaseContext)],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await firebaseContext.close();
+      });
+      Future<User> signedInUser() => container
+          .read(festenaoFbIdentityAuthKeeperProvider)
+          .ensureSignedIn()
+          .timeout(const Duration(seconds: 5));
+      expect((await signedInUser()).isAnonymous, isTrue);
+      // The current user after a switch, as the providers read then paused
+      // would not.
+      for (var email in ['a@example.com', 'b@example.com']) {
+        var user = (await auth.signInOrUpWithEmailAndPassword(
+          email: email,
+          password: 'test1234',
+        )).user;
+        expect((await signedInUser()).uid, user.uid);
+      }
+    });
+
     test('service account', () async {
       var auth = _Auth(admin: true);
       var container = ProviderContainer(

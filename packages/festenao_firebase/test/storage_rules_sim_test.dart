@@ -19,6 +19,38 @@ void main() {
     );
   });
 
+  test('update: the metadata only, a method of its own', () async {
+    var rules = StorageRules();
+    rules.match('/created/{file}', (m) {
+      m.allow([RulesMethod.create], true);
+    });
+    rules.match('/updated/{file}', (m) {
+      m.allow([RulesMethod.update], true);
+    });
+    var evaluator = StorageRulesEvaluator(rules);
+    Future<bool> allowed(RulesMethod method, String name) async {
+      var object = StorageRulesObject(name: name);
+      return (await evaluator.evaluate(
+        StorageRulesRequest(
+          method: method,
+          name: name,
+          auth: null,
+          resource: object,
+          requestResource: object,
+        ),
+      )).allowed;
+    }
+
+    expect(await allowed(RulesMethod.create, 'created/a'), isTrue);
+    expect(await allowed(RulesMethod.update, 'created/a'), isFalse);
+    expect(await allowed(RulesMethod.create, 'updated/a'), isFalse);
+    expect(await allowed(RulesMethod.update, 'updated/a'), isTrue);
+    // Allowing update alone lets nobody replace a file.
+    var context = StorageRulesSimTestContext(rules: rules);
+    await context.seed('updated/a');
+    expect(await context.canUpdate('updated/a'), isFalse);
+  });
+
   test('text', () {
     var text = sampleStorageRules().toRulesText();
     expect(text, startsWith("rules_version = '2';\n"));

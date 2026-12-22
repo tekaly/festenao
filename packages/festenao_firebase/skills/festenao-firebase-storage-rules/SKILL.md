@@ -27,6 +27,13 @@ storage emulator (the reference).
 * Storage methods: `get`, `list` (`read`), `create`, `update`, `delete`
   (`write`). `request.resource` is the new object (`name`, `size`,
   `contentType`, `metadata`...), `resource` the stored one.
+* An upload is a `create`, over an existing file too; `update` is a change of
+  the metadata only. "Write once" needs `resource == null`
+  (`m.allow([RulesMethod.create], isUser & resource.isNull)`): `create`
+  without `update` lets the file be replaced.
+* A `list` is checked against its prefix itself: listing `user/<uid>` needs a
+  rule matching that path, `/user/{uid}/{path=**}`, not
+  `/user/{uid}/{file}`.
 * A rule reading firestore: `firestoreGet(firestoreDocPath(['app', id]))`,
   `firestoreExists(...)`; at most two such calls per request (the limit of
   the real engine, replicated by the evaluator).
@@ -35,7 +42,8 @@ storage emulator (the reference).
   rules), run it with `(rules) => StorageRulesSimTestContext(rules: rules)`
   and with `(rules) => StorageRulesEmulatorTestContext.create(rules: rules)`.
   `seed(name)` writes as the owner (rules bypassed); `can*` answer whether
-  the signed in (or signed out) user is allowed.
+  the signed in (or signed out) user is allowed (`canUpdate`: an upload over
+  the file, a `create` for the rules).
 * The emulator runs on a `demo-` project (`demo-festenao-storage-rules`),
   ports 9199 (storage) and 9099 (auth); one emulator per machine: give each
   emulator suite its own `group`, `concurrency: 1`.
@@ -87,7 +95,12 @@ void main() {
 ## Common mistakes
 
 * A signed in user listing a folder: `list` is its own method; a rule
-  allowing `get` only refuses it, `read` allows both.
+  allowing `get` only refuses it, `read` allows both. To refuse the list,
+  allow `get`: don't count on `read` under `/user/{uid}/{file}` (the emulator
+  refuses the list there, the Firebase docs show an `allow list` under such a
+  match, production was not checked).
+* Leaving `update` out to protect a file: it can still be replaced, see
+  "write once" above.
 * Matching the full path: rules match under `/b/{bucket}/o`; do not repeat
   it in `match`.
 * Testing on the simulator only: run the same suite on the emulator before

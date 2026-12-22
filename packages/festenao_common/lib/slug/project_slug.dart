@@ -351,14 +351,21 @@ extension FestenaoFirestoreDatabaseSlugExt on FestenaoFirestoreDatabase {
   /// [txn] of the caller (its public address ends, the project stays): the
   /// registry entries pointing to it deleted, its slugs cleared; its reads
   /// first. Returns the slugs released.
+  ///
+  /// [slugs] are the ones the registry has for it
+  /// ([FestenaoSlugRegistry.slugsOf], read before the transaction): a server
+  /// gives them, any writer of the project can change the ones of its
+  /// document, the default. The registry entries of a project that no longer
+  /// exists (purged) are deleted the same way.
   Future<List<String>> txnReleaseProjectSlugs(
     CvFirestoreTransaction txn,
-    String projectId,
-  ) async {
-    var project = await _txnGetProject(txn, projectId);
+    String projectId, {
+    Iterable<String>? slugs,
+  }) async {
+    var project = await txn.refGet(projectDb.fsEntityRef(projectId));
     var registry = slugRegistry();
     var released = <String>[];
-    for (var slug in project.urlSlugs) {
+    for (var slug in {...(slugs ?? project.urlSlugs)}) {
       if (!registry.options.isValid(slug)) {
         continue;
       }
@@ -371,7 +378,7 @@ extension FestenaoFirestoreDatabaseSlugExt on FestenaoFirestoreDatabase {
     for (var slug in released) {
       txn.refDelete(registry.ref(slug));
     }
-    if (project.urlSlugs.isNotEmpty) {
+    if (project.exists && project.urlSlugs.isNotEmpty) {
       _txnSetProjectSlugs(txn, projectId, slug: null, slugs: const []);
     }
     return released;

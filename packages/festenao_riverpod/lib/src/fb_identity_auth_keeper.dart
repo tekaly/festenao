@@ -221,8 +221,11 @@ class FestenaoFbIdentityAuthKeeper {
 /// [festenaoFirebaseAuthProvider]: a user only (no service account), not
 /// started, stopped with the container.
 ///
+/// Read it before an action needing a user
+/// ([FestenaoFbIdentityAuthKeeper.ensureSignedIn]);
 /// [festenaoFbSignedInIdentityProvider] and
-/// [festenaoFirebaseSignedInUserProvider] sign in on demand through it.
+/// [festenaoFirebaseSignedInUserProvider], to watch, sign in on demand
+/// through it.
 /// Override it with the keeper the bootstrap started (`overrideWithValue`,
 /// the app stops it) to keep a user signed in from launch, or with one
 /// created with `allowServiceAccount: true` in an app that may run with
@@ -248,6 +251,12 @@ final festenaoFbIdentityAuthKeeperProvider =
 /// ([FestenaoFbIdentitySignInException]) is retried by riverpod (its default
 /// retry), then stays an error until invalidated; a refused service account
 /// is an [UnsupportedError], never retried.
+///
+/// To watch (a screen of the user), not to `read` before an action: its
+/// `.future` read while nobody listens to it never completes (riverpod
+/// pauses the identity it follows), or answers the previous user after a
+/// switch. An action asks the keeper:
+/// `ref.read(festenaoFbIdentityAuthKeeperProvider).ensureIdentity()`.
 final festenaoFbSignedInIdentityProvider = FutureProvider<TkCmsFbIdentity>((
   ref,
 ) async {
@@ -264,6 +273,17 @@ final festenaoFbSignedInIdentityProvider = FutureProvider<TkCmsFbIdentity>((
 ///
 /// An [UnsupportedError] in an app running with admin credentials: a
 /// service account has no user.
+///
+/// To watch, as [festenaoFbSignedInIdentityProvider]: before an action
+/// needing a user (a button, an api call), its `.future` read while nobody
+/// listens to it never completes. Ask the keeper, which answers the current
+/// user:
+///
+/// ```dart
+/// var user = await ref
+///     .read(festenaoFbIdentityAuthKeeperProvider)
+///     .ensureSignedIn();
+/// ```
 final festenaoFirebaseSignedInUserProvider = FutureProvider<User>((ref) async {
   var identity = await ref.watch(festenaoFbSignedInIdentityProvider.future);
   var user = identity.user;

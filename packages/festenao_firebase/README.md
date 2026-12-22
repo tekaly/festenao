@@ -220,6 +220,10 @@ void main() {
   emulator (`StorageRulesEmulatorTestContext.create`): one suite, both
   backends, as for the firestore rules.
 
+An upload over an existing file is a `create` for the storage rules, `update`
+is a change of its metadata only: a file written once needs
+`resource == null` (`resource.isNull`) on `create`.
+
 ## Tests
 
 - `test/rules_writer_test.dart`, `test/rules_sim_test.dart`: unit tests.

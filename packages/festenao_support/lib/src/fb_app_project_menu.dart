@@ -40,7 +40,8 @@ class FestenaoFbAppProjectMenuState {
 }
 
 String _userText(UserRecord user) =>
-    '${user.email ?? '<no email>'} (${user.uid})';
+    '${user.email ?? '<no email>'} (${user.uid})'
+    '${user.email != null && !user.emailVerified ? ', email not verified' : ''}';
 
 String _accessText(TkCmsCvUserAccessCommon access) =>
     'read: ${access.read.v}, write: ${access.write.v}, '
@@ -120,6 +121,12 @@ void menuFestenaoFbAppProjectContent({
       }
       state.user = user;
       write('selected ${_userText(user)}');
+      if (!user.emailVerified) {
+        write(
+          'Check that it is the right account before giving it an access: '
+          'anyone can open one with the email of someone else.',
+        );
+      }
     });
 
     item('find user by uid', () async {

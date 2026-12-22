@@ -87,7 +87,9 @@ services instead of the `Xxx.instance` globals.
   is `festenaoFbIdentityProvider` never null and
   `festenaoFirebaseSignedInUserProvider` its user: they sign in on demand
   and follow identity changes (riverpod retries a failed sign in, an
-  exception; `ref.invalidate` tries again after its retries).
+  exception; `ref.invalidate` tries again after its retries). They are to
+  watch; before an action needing a user (a button, an api call):
+  `await ref.read(festenaoFbIdentityAuthKeeperProvider).ensureSignedIn()`.
 * Service account (admin credentials, the admin sdk: no current user ever):
   the keeper acts as `TkCmsFbIdentityServiceAccount` only when created with
   `allowServiceAccount: true` (a service account bypasses the firestore
@@ -285,7 +287,13 @@ void main() {
   default sandbox path needs `festenaoAppFlavorContextProvider`).
 * Treating `festenaoFirebaseUserProvider` in `loading` as signed out.
 * Polling `festenaoFirebaseUserIdProvider` until a user shows up: await
-  `festenaoFirebaseSignedInUserProvider.future` (it signs in when needed).
+  `ref.read(festenaoFbIdentityAuthKeeperProvider).ensureSignedIn()` (it
+  signs in when needed).
+* `await ref.read(festenaoFirebaseSignedInUserProvider.future)` (or the
+  `.future` of any provider following a stream) while nobody listens to it:
+  riverpod 3 pauses the stream, the future never completes (a spinner
+  forever), or answers the previous user after a switch. Use
+  `ensureSignedIn()` for the user, `waitUntil` for another provider.
 * Polling a provider until it follows a user switch (a `for` loop of
   `Future.delayed`): `await container.waitUntil(provider, (value) =>
   ...)` (`FestenaoProviderContainerWaitExtension`; a flutter `WidgetRef`

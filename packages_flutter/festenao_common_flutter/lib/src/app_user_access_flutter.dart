@@ -147,6 +147,14 @@ class _FestenaoAppUserAccessScreenState
           throw StateError('No user $query');
         }
         userId = entry.record.uid;
+        if (userId != query.trim() && !entry.record.emailVerified) {
+          // Found by an email anyone can open an account with.
+          throw StateError(
+            'The account of $query did not verify this email, it may be the '
+            'account of someone else: add it by its user id ($userId) if it is '
+            'the right one',
+          );
+        }
         name = entry.record.email ?? entry.record.displayName;
       } else {
         userId = query.trim();

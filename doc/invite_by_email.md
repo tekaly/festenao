@@ -81,9 +81,13 @@ cannot be used, it fixes the recipient (a contact form relay).
 Not done: the pending list on the users screen.
 
 Since 2026-11-24: `set-user-access` (`festenaoEntitySetUserAccessCommand`)
-gives a user an access by email right away when the email has an account,
-`not-found` otherwise (the share screen then sends an email invite, *Add
-now*); `super_admin` is granted only by a holder or an app super admin.
+gives a user an access by email right away when the email has an account that
+verified it, `not-found` otherwise, with the same answer for an unknown email
+and an unverified one (2026-12-22: anyone can open an account with someone
+else's email); the share screen then sends an email invite, *Add now*. The
+name of the account is answered and stored only for an app admin or an
+account that had an access already; `super_admin` is granted only by a holder
+or an app super admin.
 `DashboardAppAdminsScreen` lists the admins of the app, whose invites are
 checked at sign in (`festenaoAppEntityProvider`, best effort). The festenao
 screens write the accesses through the api when the app has one; the rules
