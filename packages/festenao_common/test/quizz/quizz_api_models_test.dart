@@ -23,12 +23,13 @@ void main() {
             'answerId': 'text_9',
             'elapsedMs': 10,
             'correct': false,
+            'answerIds': ['text_12'],
           },
         ],
         'validation': validation,
-        'localTimestamp': 'text_13',
-        'winningCount': 14,
-        'localDeviceId': 'text_15',
+        'localTimestamp': 'text_14',
+        'winningCount': 15,
+        'localDeviceId': 'text_16',
       });
       var quiz = ApiQuizzSendResultQuery()
         ..quizId.v = '1'
@@ -74,6 +75,35 @@ void main() {
           }),
         throwsA(isA<ArgumentError>()),
       );
+    });
+    test('the answers of the local status', () {
+      var status = PrefsQuizLocalStatus()
+        ..answers.v = [
+          CvPrefsQuizPlayerAnswer()
+            ..questionId.v = 'several'
+            ..answerIds.v = ['A', 'C']
+            ..pending.v = true
+            ..elapsedMs.v = 5,
+          CvPrefsQuizPlayerAnswer()
+            ..questionId.v = 'one'
+            ..answerId.v = 'B'
+            ..elapsedMs.v = 7,
+        ];
+      expect(status.answers.v!.map((answer) => answer.allAnswerIds), [
+        {'A', 'C'},
+        {'B'},
+      ]);
+      // What is not confirmed is sent too, as the answer.
+      expect(status.toApiAnswers().map((answer) => answer.toMap()), [
+        {
+          'questionId': 'several',
+          'answerId': null,
+          'elapsedMs': 5,
+          'correct': null,
+          'answerIds': ['A', 'C'],
+        },
+        {'questionId': 'one', 'answerId': 'B', 'elapsedMs': 7, 'correct': null},
+      ]);
     });
     test('ApiQuizzSendResultResult', () {
       expect(

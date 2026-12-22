@@ -36,8 +36,15 @@ class CvQuizPlayerAnswer extends CvModelBase {
   /// True if correct, gd only (the client knows the answer).
   late final correct = CvField<bool>('correct');
 
+  /// The answer ids of a question where several can be chosen
+  /// ([quizQuestionTypeMultiple]), [answerId] being null then.
+  late final answerIds = CvListField<String>('answerIds');
+
   @override
-  late final fields = [questionId, answerId, elapsedMs, correct];
+  late final fields = [questionId, answerId, elapsedMs, correct, answerIds];
+
+  /// All the answers given, one or several, empty when not answered.
+  Set<String> get allAnswerIds => {...?answerIds.v, ?answerId.v};
 }
 
 abstract class _CommonConverter with Converter<String, String> {

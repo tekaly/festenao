@@ -59,18 +59,19 @@ void main() {
             'tags': ['text_8'],
             'explanation': {'en': 'text_9', 'fr': 'text_10'},
             'correctAnswerIdEnc': 'text_11',
+            'type': 'text_12',
           },
         ],
-        'createdTimestamp': Timestamp(12, 0),
-        'preDelayMs': 13,
-        'answerDelayMs': 14,
-        'pauseDelayMs': 15,
-        'validationDelayMs': 16,
-        'questionCount': 17,
-        'questionWinningCount': 18,
-        'tags': ['text_19'],
-        'sessionId': 'text_20',
-        'type': 'text_21',
+        'createdTimestamp': Timestamp(13, 0),
+        'preDelayMs': 14,
+        'answerDelayMs': 15,
+        'pauseDelayMs': 16,
+        'validationDelayMs': 17,
+        'questionCount': 18,
+        'questionWinningCount': 19,
+        'tags': ['text_20'],
+        'sessionId': 'text_21',
+        'type': 'text_22',
       });
       var quiz = FsQuiz()
         ..uid.v = '1'
@@ -104,6 +105,45 @@ void main() {
       fsQuiz = FsQuiz()..copyConfigFrom(fsQuizConfig);
       expect(fsQuiz.preDelayMs.v, 1);
       expect(fsQuiz.answerDelayMs.v, isNull);
+    });
+    test('FsQuiz several correct answers', () {
+      var quiz = FsQuiz()
+        ..uid.v = '1'
+        ..questions.v = [
+          CvQuizEncodedQuestion()
+            ..questionId.v = 'several'
+            ..type.v = quizQuestionTypeMultiple
+            ..correctAnswerIds.v = ['A', 'C'],
+          CvQuizEncodedQuestion()
+            ..questionId.v = 'one'
+            ..correctAnswerId.v = 'B',
+          CvQuizEncodedQuestion()..questionId.v = 'none',
+        ]
+        ..createdTimestamp.v = Timestamp(1, 2);
+      var map = quiz.toMap();
+      var first = (map['questions'] as List).first as Map;
+      // Encrypted together, nothing in clear.
+      expect(first.keys, unorderedEquals(['id', 'type', 'correctAnswerIdEnc']));
+      expect(first['correctAnswerIdEnc'], isNot(anyOf('A', 'A,C')));
+
+      quiz = FsQuiz()..fromMap(map);
+      expect(quiz.toMap(), map);
+      var [several, one, none] = quiz.questions.v!;
+      expect((several.isMultiple, one.isMultiple), (true, false));
+      expect(several.correctAnswerIds.v, ['A', 'C']);
+      expect(several.correctAnswerId.v, 'A');
+      expect(several.allCorrectAnswerIds, {'A', 'C'});
+      expect(one.correctAnswerIds.v, isNull);
+      expect(one.allCorrectAnswerIds, {'B'});
+
+      // Exactly the correct ones.
+      expect(several.isCorrectAnswer(['C', 'A']), isTrue);
+      expect(several.isCorrectAnswer(['A']), isFalse);
+      expect(several.isCorrectAnswer(['A', 'B', 'C']), isFalse);
+      expect(several.isCorrectAnswer([]), isFalse);
+      expect(none.isCorrectAnswer([]), isFalse);
+      expect(quiz.isQuestionCorrectAnswer('one', ['B']), isTrue);
+      expect(quiz.isQuestionCorrectAnswer('other', ['B']), isFalse);
     });
     test('FsQuizPlayer', () {
       expect((FsQuizPlayer()..fillModel(fillOptions)).toMap(), {

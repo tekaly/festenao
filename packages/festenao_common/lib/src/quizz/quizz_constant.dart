@@ -8,6 +8,10 @@ const quizTypeGd = 'gd';
 /// every player answering the same question at the same time.
 const quizTypeTv = 'tv';
 
+/// Question type: several answers can be chosen, one or more of them correct
+/// (a single choice when the type is absent).
+const quizQuestionTypeMultiple = 'multiple';
+
 /// Quiz status: created, not started yet.
 const quizStatusIdle = 'idle';
 

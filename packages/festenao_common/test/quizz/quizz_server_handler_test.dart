@@ -137,6 +137,51 @@ Future<void> main() async {
     }, timeout: const Timeout(Duration(seconds: 30)));
   });
 
+  test('several correct answers: exactly those', () async {
+    await database
+        .fsQuiz('several')
+        .set(
+          firestore,
+          FsQuiz()
+            ..uid.v = 'u'
+            ..type.v = quizTypeTv
+            ..questions.v = [
+              CvQuizEncodedQuestion()
+                ..questionId.v = 'q1'
+                ..type.v = quizQuestionTypeMultiple
+                ..correctAnswerIds.v = ['A', 'C'],
+              CvQuizEncodedQuestion()
+                ..questionId.v = 'q2'
+                ..correctAnswerId.v = 'B',
+            ],
+        );
+    Future<int?> score(String username, List<String> answerIds) async {
+      var playerId = await send(
+        tvQuery('several')
+          ..username.v = username
+          ..answers.v = [
+            CvQuizPlayerAnswer()
+              ..questionId.v = 'q1'
+              ..answerIds.v = answerIds
+              ..elapsedMs.v = 100,
+            CvQuizPlayerAnswer()
+              ..questionId.v = 'q2'
+              ..answerId.v = 'B'
+              ..elapsedMs.v = 100,
+          ],
+      );
+      var player = await database
+          .fsQuizPlayer('several', playerId)
+          .get(firestore);
+      return player.score.v;
+    }
+
+    expect(await score('all', ['C', 'A']), 2);
+    expect(await score('one missing', ['A']), 1);
+    expect(await score('one too many', ['A', 'B', 'C']), 1);
+    expect(await score('none', []), 1);
+  }, timeout: const Timeout(Duration(seconds: 30)));
+
   test('a negative elapsedMs is stored as 0', () async {
     var playerId = await send(
       tvQuery('tv1')

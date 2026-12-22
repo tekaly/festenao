@@ -137,8 +137,38 @@ mixin CvQuestionEncodedMixin {
   /// The encrypted correct answer id, see [CvQuizWithQuestionsMixin].
   late final correctAnswerIdEnc = CvField<String>('correctAnswerIdEnc');
 
-  /// Set manually upon decoding, never serialized.
+  /// Set manually upon decoding, never serialized. The first one of
+  /// [correctAnswerIds] when there are several.
   late final correctAnswerId = CvField<String>('correctAnswerIdEnc');
+
+  /// The correct answer ids of a question with several
+  /// ([quizQuestionTypeMultiple]), set manually upon decoding, never
+  /// serialized: encrypted together in [correctAnswerIdEnc]. Null when the
+  /// question has a single one, [correctAnswerId].
+  late final correctAnswerIds = CvListField<String>('correctAnswerIdsDec');
+
+  /// The question type, null for a single choice,
+  /// [quizQuestionTypeMultiple] when several answers can be chosen.
+  late final type = CvField<String>('type');
+
+  /// True when several answers can be chosen.
+  bool get isMultiple => type.v == quizQuestionTypeMultiple;
+
+  /// All the correct answer ids, one or several, empty when unknown.
+  Set<String> get allCorrectAnswerIds => {
+    ...?correctAnswerIds.v,
+    ?correctAnswerId.v,
+  };
+
+  /// True when [answerIds] are exactly the correct answers: none missing,
+  /// none in excess.
+  bool isCorrectAnswer(Iterable<String> answerIds) {
+    var given = answerIds.toSet();
+    var correct = allCorrectAnswerIds;
+    return correct.isNotEmpty &&
+        given.length == correct.length &&
+        given.containsAll(correct);
+  }
 }
 
 /// A question as stored in a quiz: the correct answer is encrypted with the
@@ -148,7 +178,12 @@ class CvQuizEncodedQuestion extends CvModelBase
   /// The question id.
   late final questionId = CvField<String>('id');
   @override
-  late final fields = [questionId, ...questionMixinFields, correctAnswerIdEnc];
+  late final fields = [
+    questionId,
+    ...questionMixinFields,
+    correctAnswerIdEnc,
+    type,
+  ];
 }
 
 /// The parts of a quiz needed to encode/decode its questions.
@@ -178,12 +213,15 @@ class _FromConverter extends _CommonConverter {
   const _FromConverter(super.mode);
 
   @override
-  String convert(String input) {
+  String convert(String input) => convertAll(input).first;
+
+  /// All the ids encoded in [input].
+  List<String> convertAll(String input) {
     var parts = quizzModelEncryptionCodec.decode(input).split(',');
     if (model.uid.v! != parts[0]) {
       throw ArgumentError('Invalid value');
     }
-    return parts[1];
+    return parts.sublist(1);
   }
 }
 
@@ -203,6 +241,14 @@ class QuizEncodedCodec with Codec<String, String> {
 
   @override
   late final Converter<String, String> encoder;
+
+  /// Encodes several correct answer ids (none with a comma) in one value,
+  /// [decode] reading the first one.
+  String encodeAll(Iterable<String> answerIds) => encode(answerIds.join(','));
+
+  /// Decodes all the correct answer ids of a value, one or several.
+  List<String> decodeAll(String encoded) =>
+      (decoder as _FromConverter).convertAll(encoded);
 }
 
 /// Encodes the correct answers before `toMap`, decodes them after `fromMap`.
@@ -220,9 +266,10 @@ mixin CvQuizWithQuestionsMixin implements CvQuizWithQuestions {
 
     questions.v?.forEach((question) {
       try {
-        question.correctAnswerIdEnc.v = codec.encode(
-          question.correctAnswerId.v!,
-        );
+        var answerIds = question.correctAnswerIds.v;
+        question.correctAnswerIdEnc.v = answerIds?.isNotEmpty ?? false
+            ? codec.encodeAll(answerIds!)
+            : codec.encode(question.correctAnswerId.v!);
       } catch (_) {}
     });
   }
@@ -233,9 +280,11 @@ mixin CvQuizWithQuestionsMixin implements CvQuizWithQuestions {
 
     questions.v?.forEach((question) {
       try {
-        question.correctAnswerId.v = codec.decode(
-          question.correctAnswerIdEnc.v!,
-        );
+        var answerIds = codec.decodeAll(question.correctAnswerIdEnc.v!);
+        question.correctAnswerId.v = answerIds.first;
+        if (answerIds.length > 1) {
+          question.correctAnswerIds.v = answerIds;
+        }
       } catch (_) {}
     });
   }
@@ -505,6 +554,15 @@ extension FsQuizExt on FsQuiz {
         ?.correctAnswerId
         .v;
   }
+
+  /// True when [answerIds] are exactly the correct answers of the question
+  /// [questionId], one or several; false for a question not in the quiz.
+  bool isQuestionCorrectAnswer(String questionId, Iterable<String> answerIds) =>
+      questions.v
+          ?.where((question) => question.questionId.v == questionId)
+          .firstOrNull
+          ?.isCorrectAnswer(answerIds) ??
+      false;
 }
 
 /// The default quiz config in `infos/quiz_config`.

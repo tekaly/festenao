@@ -98,6 +98,15 @@ player side being an app of its own.
   it).
 * `QuizzTimeService`: `dispose()` stops its timers; `fixedOnce` throws a
   `StateError` when disposed before an offset was measured.
+* A question of a quiz (`CvQuizEncodedQuestion`) has one correct answer
+  (`correctAnswerId`), or takes several with `type`
+  `quizQuestionTypeMultiple` (`isMultiple`): `correctAnswerIds`, encrypted
+  together in the same field. A player then sends `answerIds` (not
+  `answerId`), kept in the local status with `pending` true until confirmed;
+  read both with `allAnswerIds`/`allCorrectAnswerIds`, compare with
+  `isCorrectAnswer`/`FsQuiz.isQuestionCorrectAnswer` (exactly the correct
+  ones, what the server scores). The question bank (`FsQuestion`) and the
+  widgets below only do the single one.
 * The correct answers are encrypted with `quizzModelEncryptionCodec`, an
   app sets its own 32 characters password once with
   `quizzSetModelEncryptionPassword` before any quiz is created (changing it

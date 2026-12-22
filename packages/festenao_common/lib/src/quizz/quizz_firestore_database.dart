@@ -183,13 +183,11 @@ class QuizzFirestoreDatabase {
     var elapsedMs = 0;
     if (apiRequest.answers.isNotNull) {
       for (var answer in apiRequest.answers.v!) {
-        var questionId = answer.questionId.v!;
-        var answerId = answer.answerId.v!;
-
-        var correctAnswerId = quiz.getQuestionCorrectAnswerId(questionId);
-
         // Correct?
-        if (correctAnswerId == answerId) {
+        if (quiz.isQuestionCorrectAnswer(
+          answer.questionId.v!,
+          answer.allAnswerIds,
+        )) {
           score++;
           elapsedMs += answer.elapsedMs.v!;
         }

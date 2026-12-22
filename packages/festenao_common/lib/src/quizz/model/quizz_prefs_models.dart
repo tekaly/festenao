@@ -78,8 +78,27 @@ class CvPrefsQuizPlayerAnswer extends CvModelBase {
   /// True if correct (gd only).
   late final correct = CvField<bool>('correct');
 
+  /// The answer ids of a question where several can be chosen
+  /// ([quizQuestionTypeMultiple]), [answerId] being null then.
+  late final answerIds = CvListField<String>('answerIds');
+
+  /// True while the player can still change [answerIds] (local only): they
+  /// are the answer if the time is up before they confirm it.
+  late final pending = CvField<bool>('pending');
+
   @override
-  late final fields = [questionId, answerId, elapsedMs, correct, startMs];
+  late final fields = [
+    questionId,
+    answerId,
+    elapsedMs,
+    correct,
+    startMs,
+    answerIds,
+    pending,
+  ];
+
+  /// All the answers chosen, one or several, empty when not answered.
+  Set<String> get allAnswerIds => {...?answerIds.v, ?answerId.v};
 }
 
 /// The local status of the player in a quiz: registration, answers, sent
@@ -227,7 +246,8 @@ extension PrefsQuizLocalStatusExt on PrefsQuizLocalStatus {
               ..elapsedMs.v = e.elapsedMs.v
               ..questionId.v = e.questionId.v
               ..answerId.v = e.answerId.v
-              ..correct.v = e.correct.v,
+              ..correct.v = e.correct.v
+              ..answerIds.fromCvField(e.answerIds),
           )
           .toList() ??
       <CvQuizPlayerAnswer>[];
