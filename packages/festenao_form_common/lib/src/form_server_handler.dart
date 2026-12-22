@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:festenao_common/festenao_firestore.dart';
 import 'package:festenao_common/festenao_server.dart';
 import 'package:festenao_form/festenao_form.dart';
@@ -117,7 +119,8 @@ class FormServerHandlerOptions {
 ///
 /// The definitions are read in the synced tree of the project, never
 /// written; the results are in `app/<app>/form_result`
-/// ([FormFirestoreDatabase]). Add it to a server app's handlers
+/// ([FormFirestoreDatabase]). The forms of a project that is missing or
+/// deleted are `not-found` for anyone. Add it to a server app's handlers
 /// (`moduleApiHandlers`), see [FormServerHandler.forProjectsServerApp].
 class FormServerHandler
     implements FestenaoApiHandler, ApiCommandCatalogProvider {
@@ -127,6 +130,8 @@ class FormServerHandler
   /// Creates the handler.
   FormServerHandler({required this.options}) {
     initFormApiBuilders();
+    // Its lists read, in read only too: their names do not say it.
+    festenaoAppStatusAddCommandDefs(commandDefs);
   }
 
   /// The handler of [serverApp] for the projects of its own app, the writer
@@ -138,6 +143,7 @@ class FormServerHandler
     DateTime Function()? now,
     FormRateLimiter? rateLimiter,
     FormSheetService? sheetService,
+    Duration? sheetAutoTimeout,
   }) => FormServerHandler(
     options: FormServerHandlerOptions(
       apps: [serverApp.app],
@@ -152,6 +158,7 @@ class FormServerHandler
       now: now,
       rateLimiter: rateLimiter,
       sheetService: sheetService,
+      sheetAutoTimeout: sheetAutoTimeout,
       isAppAdmin: ({required app, required userId}) async =>
           await serverApp.userPlanHandler?.isAppAdmin(app, userId) ?? false,
     ),
@@ -188,8 +195,9 @@ class FormServerHandler
       description:
           'Stores the answers of someone to an open form, checked against '
           'its stored definition; the same respondent id and user timestamp '
-          'sent again answer the same entryId. Answers refused come back as '
-          'errors, nothing stored.',
+          'sent again answer the same entryId, other answers replacing the '
+          'ones stored for a day (already-exists after). Answers refused '
+          'come back as errors, nothing stored.',
       newQuery: ApiFormAddEntryQuery.new,
       newResult: ApiFormAddEntryResult.new,
     ),
@@ -215,6 +223,7 @@ class FormServerHandler
       description:
           'The reports of the forms of the app, the last first (limit, '
           'before), for an admin of the app.',
+      readOnly: true,
       newQuery: ApiFormReportListQuery.new,
       newResult: ApiFormReportListResult.new,
     ),
@@ -351,34 +360,36 @@ class FormServerHandler
     return value;
   }
 
-  /// The stored form [ref]; `not-found` when there is none. A form with
-  /// issues (an editor refuses to open it) is not served.
+  /// The stored form [ref]; `not-found` when there is none, when its project
+  /// is missing or deleted and, unless [draft], when it is a draft: its
+  /// editors' only, as if it did not exist.
   Future<CvFormDefinition> _requireForm(
     FormFirestoreDatabase database,
-    FormRef ref,
-  ) async {
-    var form = await database.readForm(ref);
-    if (form == null) {
+    FormRef ref, {
+    bool draft = false,
+  }) async {
+    var form = await database.hasProject(ref.projectId)
+        ? await database.readForm(ref)
+        : null;
+    if (form == null || (!draft && form.effectiveStatus == formStatusDraft)) {
       _error(HttpsErrorCode.notFound, 'Form not found');
     }
+    return form;
+  }
+
+  /// A form with issues (an editor refuses to open it) is not served.
+  static void _requireNoIssue(CvFormDefinition form) {
     if (formDefinitionIssues(form).isNotEmpty) {
       _error(HttpsErrorCode.failedPrecondition, 'Form not ready');
     }
-    return form;
   }
 
   /// Handles [apiCommandFormGet].
   Future<ApiFormGetResult> onGetCommand(ApiRequest apiRequest) async {
     var app = _appOf(apiRequest);
     var ref = _formRef(apiRequest.query<ApiFormGetQuery>());
-    var form = await database(app).readForm(ref);
-    // A draft is its editors' only: as if it did not exist.
-    if (form == null || form.effectiveStatus == formStatusDraft) {
-      _error(HttpsErrorCode.notFound, 'Form not found');
-    }
-    if (formDefinitionIssues(form).isNotEmpty) {
-      _error(HttpsErrorCode.failedPrecondition, 'Form not ready');
-    }
+    var form = await _requireForm(database(app), ref);
+    _requireNoIssue(form);
     var open = form.isOpenAt(_now);
     if (!open) {
       form.questions.clear();
@@ -411,14 +422,10 @@ class FormServerHandler
       _error(HttpsErrorCode.resourceExhausted, 'Too many entries');
     }
     var database = this.database(app);
-    var form = await _requireForm(database, ref);
-    if (!test) {
-      if (form.effectiveStatus == formStatusDraft) {
-        _error(HttpsErrorCode.notFound, 'Form not found');
-      }
-      if (!form.isOpenAt(now)) {
-        _error(HttpsErrorCode.failedPrecondition, 'Form closed');
-      }
+    var form = await _requireForm(database, ref, draft: test);
+    _requireNoIssue(form);
+    if (!test && !form.isOpenAt(now)) {
+      _error(HttpsErrorCode.failedPrecondition, 'Form closed');
     }
     var validation = formValidateAnswers(
       form,
@@ -431,7 +438,7 @@ class FormServerHandler
             .map(formAnswerErrorToApi)
             .toList();
     }
-    var (:entry, :added) = await database.storeEntry(
+    var (:entry, result: put) = await database.putEntry(
       ref,
       FsFormEntry()
         ..projectId.v = ref.projectId
@@ -444,9 +451,19 @@ class FormServerHandler
         ..answers.v = validation.answers
         ..test.setValue(test ? true : null)
         ..created.v = Timestamp.fromDateTime(now),
+      form: form,
     );
-    if (added && !test) {
-      await _addToSheet(database, ref, form, entry);
+    switch (put) {
+      case FormEntryPutResult.added:
+        if (!test) {
+          await _addToSheet(database, ref, form, entry);
+        }
+      case FormEntryPutResult.changed:
+        await _rewriteSheet(database, ref, form: form);
+      case FormEntryPutResult.unchanged:
+        break;
+      case FormEntryPutResult.tooLate:
+        _error(HttpsErrorCode.alreadyExists, 'Too late to change the entry');
     }
     return result..entryId.v = entry.id;
   }
@@ -473,11 +490,7 @@ class FormServerHandler
       _error(HttpsErrorCode.resourceExhausted, 'Too many reports');
     }
     var database = this.database(app);
-    var form = await database.readForm(ref);
-    // A draft is its editors' only: as if it did not exist.
-    if (form == null || form.effectiveStatus == formStatusDraft) {
-      _error(HttpsErrorCode.notFound, 'Form not found');
-    }
+    var form = await _requireForm(database, ref);
     var report = await database.addReport(
       FsFormReport()
         ..projectId.v = ref.projectId
@@ -564,11 +577,11 @@ class FormServerHandler
         userId: _requireUserId(apiRequest),
       );
     }
-    var deleted = await database(
-      app,
-    ).deleteEntry(ref, entryId, uid: uid, now: _now);
+    var database = this.database(app);
+    var deleted = await database.deleteEntry(ref, entryId, uid: uid, now: _now);
     switch (deleted) {
       case FormEntryDeleteResult.deleted:
+        await _rewriteSheet(database, ref);
         return ApiFormDeleteEntryResult()..entryId.v = entryId;
       case FormEntryDeleteResult.notFound:
         _error(HttpsErrorCode.notFound, 'Entry not found');
@@ -800,69 +813,103 @@ class FormServerHandler
     }
   }
 
-  /// Adds the new [entry] to the sheet of the form [ref] when it has one
-  /// that takes each entry ([FsFormSheet.auto]): a row at the end of its
-  /// tab when the columns written are still those of [form], the whole tab
-  /// written again otherwise (or after a failure). Never fails: the entry
-  /// is stored, a failure stays on the sheet until the next write.
-  Future<void> _addToSheet(
+  /// Runs [action] on the sheet of the form [ref] when it has one that takes
+  /// each entry ([FsFormSheet.auto]). Never fails: the entry is stored (or
+  /// deleted), a failure stays on the sheet until the next write.
+  Future<void> _onAutoSheet(
     FormFirestoreDatabase database,
     FormRef ref,
-    CvFormDefinition form,
-    FsFormEntry entry,
+    Future<void> Function(FormSheetService service, FsFormSheet sheet) action,
   ) async {
     var service = options.sheetService;
     if (service == null) {
       return;
     }
+    String? spreadsheetId;
     try {
       await () async {
         var sheet = await database.getSheet(ref);
-        if (sheet == null || !sheet.isAuto) {
-          return;
-        }
-        var spreadsheetId = sheet.spreadsheetId.v!;
-        var columns = sheet.columnList;
-        var answers = entry.answers.v ?? const <CvFormAnswer>[];
-        if (sheet.error.v == null && _columnsFit(columns, form, answers)) {
-          var texts = FormExportTexts.of(form.language.v);
-          var byId = formAnswersById(answers);
-          var created = entry.created.v?.toDateTime();
-          var row = [
-            for (var column in columns)
-              if (column.questionId.v case var questionId?)
-                formExportCell(
-                  form.question(questionId),
-                  byId[questionId],
-                  texts: texts,
-                )
-              else if (created != null)
-                service.formatTime(created, timeZone: sheet.timeZone.v)
-              else
-                null,
-          ];
-          try {
-            await service.appendRows(spreadsheetId, sheet.tab.v!, [row]);
-          } catch (e) {
-            await _storeSheetError(database, ref, spreadsheetId, e);
-            return;
-          }
-          await database.updateSheet(ref, spreadsheetId, (sheet) {
-            sheet
-              ..rowCount.v = (sheet.rowCount.v ?? 0) + 1
-              ..synced.v = Timestamp.fromDateTime(_now);
-          });
-        } else {
-          await _writeSheet(database, ref, sheet, form: form);
+        if (sheet != null && sheet.isAuto) {
+          spreadsheetId = sheet.spreadsheetId.v;
+          await action(service, sheet);
         }
       }().timeout(options.sheetAutoTimeout ?? formSheetAutoTimeout);
     } catch (e) {
-      // Stored on the sheet by _writeSheet, or a timeout: the next write
-      // fixes the tab.
+      // Stored on the sheet by the action, but a timeout.
       // ignore: avoid_print
-      print('form sheet not updated for ${entry.id}: $e');
+      print('form sheet not updated for $ref: $e');
+      if (e is TimeoutException && spreadsheetId != null) {
+        // Written or not: with an error, the next write is of the whole tab.
+        await _storeSheetError(
+          database,
+          ref,
+          spreadsheetId!,
+          e,
+        ).timeout(const Duration(seconds: 5), onTimeout: () {});
+      }
     }
   }
+
+  /// Writes the whole tab of the form [ref] again when its sheet takes each
+  /// entry ([_onAutoSheet]): an entry was deleted or changed, its row is no
+  /// longer right. [form] is read when null; a form deleted since leaves the
+  /// sheet as it is.
+  Future<void> _rewriteSheet(
+    FormFirestoreDatabase database,
+    FormRef ref, {
+    CvFormDefinition? form,
+  }) => _onAutoSheet(database, ref, (service, sheet) async {
+    var definition = form ?? await database.readForm(ref);
+    if (definition != null) {
+      await _writeSheet(database, ref, sheet, form: definition);
+    }
+  });
+
+  /// Adds the new [entry] to the sheet of the form [ref] when it takes each
+  /// entry ([_onAutoSheet]): a row at the end of its tab when the columns
+  /// written are still those of [form], the whole tab written again
+  /// otherwise (or after a failure).
+  Future<void> _addToSheet(
+    FormFirestoreDatabase database,
+    FormRef ref,
+    CvFormDefinition form,
+    FsFormEntry entry,
+  ) => _onAutoSheet(database, ref, (service, sheet) async {
+    var spreadsheetId = sheet.spreadsheetId.v!;
+    var columns = sheet.columnList;
+    var answers = entry.answers.v ?? const <CvFormAnswer>[];
+    if (sheet.error.v != null || !_columnsFit(columns, form, answers)) {
+      await _writeSheet(database, ref, sheet, form: form);
+      return;
+    }
+    var texts = FormExportTexts.of(form.language.v);
+    var byId = formAnswersById(answers);
+    var created = entry.created.v?.toDateTime();
+    var row = [
+      for (var column in columns)
+        if (column.questionId.v case var questionId?)
+          formExportCell(
+            form.question(questionId),
+            byId[questionId],
+            texts: texts,
+          )
+        else if (created != null)
+          service.formatTime(created, timeZone: sheet.timeZone.v)
+        else
+          null,
+    ];
+    try {
+      await service.appendRows(spreadsheetId, sheet.tab.v!, [row]);
+    } catch (e) {
+      await _storeSheetError(database, ref, spreadsheetId, e);
+      return;
+    }
+    await database.updateSheet(ref, spreadsheetId, (sheet) {
+      sheet
+        ..rowCount.v = (sheet.rowCount.v ?? 0) + 1
+        ..synced.v = Timestamp.fromDateTime(_now);
+    });
+  });
 
   /// Whether a row of [answers] fits the [columns] written: they start
   /// with the columns of [form] as they are now, and hold every question

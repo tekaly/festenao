@@ -94,6 +94,10 @@ class FormLocalServer {
     );
     serverApp.initFunctions();
     var ffServer = await context.functions.serve(port: port);
+    // The forms of a project that does not exist are not found.
+    await context.firestore
+        .doc('app/${serverApp.app}/project/$formLocalProjectId')
+        .set({'name': 'Local'});
     var forms = await FormTestCatalog.open(
       firestore: context.firestore,
       app: serverApp.app,

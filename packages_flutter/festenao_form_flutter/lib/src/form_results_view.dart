@@ -63,6 +63,9 @@ class _FormResultsViewState extends State<FormResultsView>
   static const _listPageSize = 25;
 
   CvFormSummary? _summary;
+
+  /// The sheet of the form, null while not read or when none is linked.
+  CvFormSheet? _sheet;
   FormCursorPager<CvFormEntry>? _pager;
   LazyListController<CvFormEntry>? _controller;
   Object? _error;
@@ -177,10 +180,16 @@ class _FormResultsViewState extends State<FormResultsView>
   Future<void> _delete(CvFormEntry entry) async {
     var strings = FormBuilderStrings.of(context);
     var id = entry.id.v;
+    var sheet = _sheet;
+    // Written on demand, the sheet keeps the row (a test entry has none).
+    var keptInSheet = sheet != null && !sheet.isAuto && !entry.isTest;
     if (id == null ||
         !await formBuilderConfirm(
           context,
-          text: strings.deleteEntryConfirm,
+          text: [
+            strings.deleteEntryConfirm,
+            if (keptInSheet) strings.deleteEntrySheet,
+          ].join('\n\n'),
           action: strings.delete,
         )) {
       return;
@@ -249,6 +258,7 @@ class _FormResultsViewState extends State<FormResultsView>
                     formId: widget.formId,
                     form: widget.form,
                     onOpen: widget.openUri ?? webLaunchUri,
+                    onSheet: (sheet) => _sheet = sheet,
                   ),
                   if (summary != null && (summary.entryCount.v ?? 0) > 0) ...[
                     const SizedBox(height: 8),

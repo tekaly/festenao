@@ -13,10 +13,12 @@ const formAnswerErrorChoice = 'choice';
 /// An "other" choice picked without its free value.
 const formAnswerErrorOtherRequired = 'other_required';
 
-/// An integer under [CvFormQuestion.intMin] ([FormAnswerError.limit]).
+/// An integer under [CvFormQuestion.intMin], or under the opposite of
+/// [formIntMaxValue] ([FormAnswerError.limit]).
 const formAnswerErrorTooLow = 'too_low';
 
-/// An integer over [CvFormQuestion.intMax] ([FormAnswerError.limit]).
+/// An integer over [CvFormQuestion.intMax], or over [formIntMaxValue]
+/// ([FormAnswerError.limit]).
 const formAnswerErrorTooHigh = 'too_high';
 
 /// A text longer than [formTextMaxLength] ([FormAnswerError.limit]).
@@ -241,13 +243,36 @@ FormAnswerError? formValidateAnswer(
   }
   answer!;
 
-  /// The free value of an "other" choice among [choiceIds], when missing.
+  /// An integer out of [min] and [max], or that no sum could hold
+  /// ([formIntMaxValue]).
+  FormAnswerError? intError(int value, {int? min, int? max}) {
+    if (min == null || min < -formIntMaxValue) {
+      min = -formIntMaxValue;
+    }
+    if (value < min) {
+      return error(formAnswerErrorTooLow, limit: min);
+    }
+    if (max == null || max > formIntMaxValue) {
+      max = formIntMaxValue;
+    }
+    if (value > max) {
+      return error(formAnswerErrorTooHigh, limit: max);
+    }
+    return null;
+  }
+
+  /// The free value of an "other" choice among [choiceIds], when missing or
+  /// out of bounds.
   FormAnswerError? otherError(Iterable<String> choiceIds) {
     for (var choiceId in choiceIds) {
       var otherType = question.choice(choiceId)?.otherType.v;
       if (otherType == formOtherTypeInt) {
-        if (answer.intValue.v == null) {
+        var value = answer.intValue.v;
+        if (value == null) {
           return error(formAnswerErrorOtherRequired);
+        }
+        if (intError(value) case var outOfBounds?) {
+          return outOfBounds;
         }
       } else if (otherType != null) {
         var text = answer.text.v?.trim() ?? '';
@@ -280,14 +305,7 @@ FormAnswerError? formValidateAnswer(
       if (value == null) {
         return error(formAnswerErrorType);
       }
-      var min = question.intMin.v;
-      if (min != null && value < min) {
-        return error(formAnswerErrorTooLow, limit: min);
-      }
-      var max = question.intMax.v;
-      if (max != null && value > max) {
-        return error(formAnswerErrorTooHigh, limit: max);
-      }
+      return intError(value, min: question.intMin.v, max: question.intMax.v);
     case formQuestionTypeBool:
       if (answer.boolValue.v == null) {
         return error(formAnswerErrorType);

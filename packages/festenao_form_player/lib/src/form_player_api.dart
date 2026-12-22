@@ -44,6 +44,23 @@ class FormPlayerClosedException implements Exception {
   String toString() => 'FormPlayerClosedException($projectId, $formId)';
 }
 
+/// The answers were stored more than a day ago, others are sent for the
+/// same entry: the ones stored no longer change.
+class FormPlayerTooLateException implements Exception {
+  /// The project of the form.
+  final String projectId;
+
+  /// The form.
+  final String formId;
+
+  /// The entry sent to the form [formId] of the project [projectId] no
+  /// longer changes.
+  FormPlayerTooLateException({required this.projectId, required this.formId});
+
+  @override
+  String toString() => 'FormPlayerTooLateException($projectId, $formId)';
+}
+
 /// The server of the page: reads a form, takes its answers. Any other
 /// failure (the network, the server) is thrown as is: the page offers to
 /// try again.
@@ -59,12 +76,14 @@ abstract class FormPlayerApi {
   /// Sends [answers] to the form [formId] of the project [projectId], played
   /// at its version [formVersion], by the respondent [uid] (an id the device
   /// keeps) at [userTimestamp]. Sent again with the same [uid] and
-  /// [userTimestamp], it stays one entry.
+  /// [userTimestamp], it stays one entry, holding the last [answers].
   ///
   /// The result holds the entry id, or the answers refused when the form
   /// changed meanwhile (`ApiFormAddEntryResultExt.isStored` false). Throws
   /// a [FormPlayerNotFoundException] when the form is gone, a
-  /// [FormPlayerClosedException] when it takes no answers.
+  /// [FormPlayerClosedException] when it takes no answers, a
+  /// [FormPlayerTooLateException] when the entry holds other answers since
+  /// more than a day.
   Future<ApiFormAddEntryResult> addEntry({
     required String projectId,
     required String formId,
@@ -171,6 +190,11 @@ class FormPlayerApiClient implements FormPlayerReportApi {
           );
         case 'failed-precondition':
           throw FormPlayerClosedException(projectId: projectId, formId: formId);
+        case 'already-exists':
+          throw FormPlayerTooLateException(
+            projectId: projectId,
+            formId: formId,
+          );
       }
       rethrow;
     }

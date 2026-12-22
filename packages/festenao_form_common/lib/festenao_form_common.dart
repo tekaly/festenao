@@ -86,6 +86,7 @@ export 'src/form_constants.dart'
 export 'src/form_firestore_database.dart'
     show
         FormEntryDeleteResult,
+        FormEntryPutResult,
         FormFirestoreDatabase,
         festenaoProjectFormRootDocument,
         formEntryId;
@@ -107,6 +108,7 @@ export 'src/form_fs_models.dart'
         formReportToApi,
         formSummaryApply,
         formSummaryRebuild,
+        formSummaryReplace,
         formSummaryToApi,
         initFormFsBuilders;
 export 'src/form_sdb.dart'

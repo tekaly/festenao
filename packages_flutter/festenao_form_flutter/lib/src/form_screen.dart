@@ -200,6 +200,19 @@ class _FormScreenState extends State<FormScreen>
     );
   }
 
+  /// Releases the Google spreadsheet linked to the form, if any: once the
+  /// form is deleted no screen can, and it takes no other form. Best effort
+  /// (offline, a server without sheets): the form is deleted anyway.
+  Future<void> _unlinkSheet() async {
+    try {
+      await widget.apiClient
+          ?.setSheet(widget.formId, spreadsheetId: null)
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {
+      // Stays linked.
+    }
+  }
+
   Future<void> _delete(SdbForm form) async {
     var strings = _strings;
     if (!await formBuilderConfirm(
@@ -209,6 +222,7 @@ class _FormScreenState extends State<FormScreen>
     )) {
       return;
     }
+    await _unlinkSheet();
     await widget.catalog.deleteForm(widget.formId);
     if (!mounted) {
       return;

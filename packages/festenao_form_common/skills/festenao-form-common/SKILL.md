@@ -76,15 +76,20 @@ and the controller of a player are in `festenao_form` (skill
 * **Commands.**
   - `form/get` (anyone): the definition, `open` true with its questions
     when it takes entries now (status `open`, within `openAt`/`closeAt`),
-    `open` false without its questions otherwise. A draft or a missing form
-    is `not-found`.
+    `open` false without its questions otherwise. A draft, a missing form or
+    a form of a missing or deleted project is `not-found` (here, in
+    `form/add_entry` and in `form/report`): a test server writes the document
+    of its project too.
   - `form/add_entry` (anyone): `uid` (a random id the device keeps),
     `userTimestamp`, `answers`. Checked with `formValidateAnswers` against
     the stored form, whatever version was played: answers refused come back
     in `errors` with nothing stored (`isStored` false,
     `errorsByQuestionId`), read the form again and ask what is missing. The
     id of an entry is `formEntryId(uid, userTimestamp)`: the same entry sent
-    again is the same entry, retry at will. A closed form is
+    again is the same entry, retry at will. With other answers (corrected
+    after a send whose answer was lost) it replaces them, the summary and an
+    `auto` sheet follow, its `created` stays; past `formEntryWithdrawDelay`
+    it is `already-exists`: send a new entry. A closed form is
     `failed-precondition`. With `test: true` (a signed-in writer of the
     project), an entry of a preview: any status, out of the summary.
   - `form/delete_entry`: with the `uid` it was sent with, the respondent
@@ -129,15 +134,18 @@ and the controller of a player are in `festenao_form` (skill
   `formSpreadsheetIdFromText(link)`, `tab`, default
   `formSheetTabDefault(language)`, `auto`) checks it can read it,
   links it, then writes the tab whole: created when missing (header
-  frozen), cleared and rewritten otherwise, `RAW` values, the test
+  frozen), its content replaced otherwise, `RAW` values, the test
   entries left out, times in the time zone of the spreadsheet. A null
   `spreadsheetId` unlinks (the spreadsheet keeps what it holds). One
   spreadsheet serves one form (`app/<app>/form_sheet/<spreadsheetId>`,
   `failed-precondition` otherwise). With `auto`, each new non-test
   entry appends a row (the whole tab when the questions changed or the
-  last write failed), within `formSheetAutoTimeout`: a failure is kept
-  in `error`, never fails the entry. `form/sheet_sync` writes it whole
-  again. The state (`FsFormSheet`: columns, `rowCount`, `synced`,
+  last write failed), and an entry corrected or deleted writes the tab
+  again, within `formSheetAutoTimeout`: a failure (a timeout too) is kept
+  in `error`, never fails the entry. Without `auto`, a deleted entry keeps its row
+  until `form/sheet_sync`, which writes it whole again. Delete a form
+  after unlinking its sheet, or its spreadsheet stays taken. The state
+  (`FsFormSheet`: columns, `rowCount`, `synced`,
   `error`) is at `.../<formId>/export/sheet`, server only. Errors:
   `permission-denied` (not shared: its message names the address),
   `not-found`, `unavailable`. The sheet is a copy: the answers are read

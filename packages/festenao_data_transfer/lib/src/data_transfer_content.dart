@@ -97,7 +97,9 @@ class DataTransferContent {
 /// links (`file:///...`) apart from the other ones.
 ///
 /// Returns the paths of the file links (decoded, as the platform writes
-/// them with [windows] true) and the other links.
+/// them with [windows] true) and the other links. A line that is not a link,
+/// or the link of a file without a path here (`file://nas/music/a.mp3` out of
+/// windows), is left out.
 ({List<String> paths, List<Uri> uris}) dataTransferParseUriList(
   String uriList, {
   bool windows = false,
@@ -114,7 +116,11 @@ class DataTransferContent {
       continue;
     }
     if (uri.isScheme('file')) {
-      paths.add(uri.toFilePath(windows: windows));
+      try {
+        paths.add(uri.toFilePath(windows: windows));
+      } on UnsupportedError catch (_) {
+        // A host or an unescaped `#`: the other files are still taken.
+      }
     } else {
       uris.add(uri);
     }

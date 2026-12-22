@@ -152,6 +152,7 @@ class FormCatalogSdb {
   static String _definitionText(SdbForm form) =>
       jsonEncode((form.toFormDefinition()..version.clear()).toMap());
 
-  /// Deletes the form [id]. Its entries stay on the server.
+  /// Deletes the form [id]. Its entries stay on the server, and so does the
+  /// link of its Google sheet: unlink it first (`FormApiClient.setSheet`).
   Future<void> deleteForm(String id) => formStore.record(id).delete(db);
 }

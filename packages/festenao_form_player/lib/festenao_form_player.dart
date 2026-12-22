@@ -24,6 +24,7 @@ export 'src/form_player_api.dart'
         FormPlayerClosedException,
         FormPlayerNotFoundException,
         FormPlayerReportApi,
+        FormPlayerTooLateException,
         formPlayerDemoClosedFormId,
         formPlayerDemoFormId,
         formPlayerDemoFormIds,

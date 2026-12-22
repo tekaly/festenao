@@ -404,6 +404,38 @@ void formSummaryApply(
   summary.questions.v = questions;
 }
 
+/// Corrects [summary] for one entry counted in it, whose answers [before]
+/// became [after]: the entry stays counted once, only the answers that
+/// changed are taken out and counted, so that a bound held by an answer that
+/// did not change is kept.
+void formSummaryReplace(
+  FormSummaryMixin summary, {
+  required Iterable<CvFormAnswer> before,
+  required Iterable<CvFormAnswer> after,
+}) {
+  var beforeById = formAnswersById(before);
+  var afterById = formAnswersById(after);
+  var removed = [
+    for (var MapEntry(key: id, value: answer) in beforeById.entries)
+      if (answer != afterById[id]) answer,
+  ];
+  var added = [
+    for (var MapEntry(key: id, value: answer) in afterById.entries)
+      if (answer != beforeById[id]) answer,
+  ];
+  // The only answer to a question goes out first (the new number is then
+  // both bounds), the others last (a new bound is seen before one is lost).
+  bool isOnlyOne(CvFormAnswer answer) =>
+      (summary.questions.v?[answer.id.v]?.answeredCount.v ?? 0) <= 1;
+  var first = removed.where(isOnlyOne).toList();
+  var last = removed.where((answer) => !first.contains(answer)).toList();
+  var entryCount = summary.entryCount.v;
+  formSummaryApply(summary, first, sign: -1);
+  formSummaryApply(summary, added);
+  formSummaryApply(summary, last, sign: -1);
+  summary.entryCount.v = entryCount;
+}
+
 int _atLeastZero(int value) => value < 0 ? 0 : value;
 
 /// The summary of [entries] from scratch (the test ones left out), for a

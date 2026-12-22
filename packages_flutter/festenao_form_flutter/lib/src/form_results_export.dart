@@ -5,14 +5,27 @@ import 'package:festenao_form/festenao_form.dart';
 import 'package:festenao_form_common/festenao_form_api.dart';
 import 'package:tekartik_app_csv/app_csv.dart';
 
+/// What a spreadsheet app may read as a formula in a text that is not at its
+/// start: a formula character after a `;` or a tab (the separators of other
+/// apps and languages) or a line break, quotes in between or not.
+final _csvInnerFormulaRegExp = RegExp(r'([;\t\r\n]"*)([=+\-@])');
+
 /// [cell] as written in a csv file: a text a spreadsheet app would read as
 /// a formula (starting with `=`, `+`, `-`, `@`, a tab or a carriage return)
 /// gets a `'` first, as anyone may answer a public form; a null is empty.
+///
+/// So does each of these characters after a `;`, a tab or a line break: an
+/// app that splits the columns there (a French Excel, at each `;`) would
+/// read a cell of its own.
 Object formCsvCell(Object? cell) {
-  if (cell is String &&
-      cell.isNotEmpty &&
-      const {'=', '+', '-', '@', '\t', '\r'}.contains(cell[0])) {
-    return "'$cell";
+  if (cell is String && cell.isNotEmpty) {
+    var text = cell.replaceAllMapped(
+      _csvInnerFormulaRegExp,
+      (match) => "${match[1]}'${match[2]}",
+    );
+    return const {'=', '+', '-', '@', '\t', '\r'}.contains(cell[0])
+        ? "'$text"
+        : text;
   }
   return cell ?? '';
 }

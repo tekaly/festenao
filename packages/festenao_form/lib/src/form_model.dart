@@ -71,6 +71,10 @@ const formOtherTypeInt = 'int';
 /// The longest text an answer may hold.
 const formTextMaxLength = 2000;
 
+/// The largest integer an answer may hold (2^53 - 1, exact on the web too),
+/// its opposite the smallest, whatever the bounds of the question.
+const formIntMaxValue = 9007199254740991;
+
 /// The language of a form that names none.
 const formLanguageDefault = 'fr';
 
@@ -164,10 +168,12 @@ class CvFormQuestion extends CvModelBase {
   /// [formQuestionTypeChoiceMulti] question, in order.
   final choices = CvModelListField<CvFormQuestionChoice>('choices');
 
-  /// The smallest integer accepted ([formQuestionTypeInt]), none when null.
+  /// The smallest integer accepted ([formQuestionTypeInt]), the opposite of
+  /// [formIntMaxValue] when null.
   final intMin = CvField<int>('intMin');
 
-  /// The largest integer accepted ([formQuestionTypeInt]), none when null.
+  /// The largest integer accepted ([formQuestionTypeInt]),
+  /// [formIntMaxValue] when null.
   final intMax = CvField<int>('intMax');
 
   /// Values offered as shortcuts next to the field ([formQuestionTypeInt]).

@@ -32,6 +32,10 @@ part 'sdb_db_providers.g.dart';
 // this same package) to avoid an ambiguous export.
 
 /// LRU cache of per-project [SdbProjectContent] instances.
+///
+/// The least recently used one is closed when one too many opens, even held
+/// by someone: what keeps a content opens it again once closed
+/// ([SdbProjectContent.closed], [SdbProjectContentRefExt.reopenWhenClosed]).
 class SdbProjectsContentCache {
   /// The (possibly per user) local projects database.
   final UserProjectsSdb projectsSdb;
@@ -242,8 +246,31 @@ class SdbProjectContent {
     yield* _festenaoSyncedSdb.onSyncStatus();
   }
 
+  final _closedCompleter = Completer<void>();
+
+  /// Completes once the content is closed ([dispose]): by its cache, another
+  /// one opened or another user signed in. It no longer synchronizes: what is
+  /// changed in it stays on the device until it is opened again.
+  Future<void> get closed => _closedCompleter.future;
+
   void dispose() {
+    if (!_closedCompleter.isCompleted) {
+      _closedCompleter.complete();
+    }
     _festenaoSyncedSdb.dispose();
+  }
+}
+
+/// The providers of a content.
+extension SdbProjectContentRefExt on Ref {
+  /// Runs this provider again once [content], which it gives, is closed: at
+  /// once when it is listened to, the next time it is read otherwise.
+  void reopenWhenClosed(SdbProjectContent content) {
+    content.closed.then((_) {
+      if (mounted) {
+        invalidateSelf();
+      }
+    }).unawait();
   }
 }
 
@@ -272,14 +299,18 @@ Future<SdbProjectContent> projectContent(
   Ref ref,
   String projectId,
   String dataId,
-) {
+) async {
   // Opened again for another user (their access, their partition).
   ref.watch(
     rpdTkCmsFbIdentityBlocStateProvider.select(
       (state) => state.value?.identity?.userId,
     ),
   );
-  return ref.watch(contentCacheProvider).content(projectId, dataId);
+  var content = await ref
+      .watch(contentCacheProvider)
+      .content(projectId, dataId);
+  ref.reopenWhenClosed(content);
+  return content;
 }
 
 @riverpod

@@ -371,14 +371,17 @@ void testFormServerGroup(
       expect(result.errors.v, isNull);
       var entryId = result.entryId.v!;
 
-      // The same entry sent again is the same entry.
-      var again = await apiClient.addEntry(
-        formId: formId,
-        uid: uid,
-        userTimestamp: userTimestamp,
-        answers: newFormTestCarAnswers(name: 'changed'),
-      );
-      expect(again.entryId.v, entryId);
+      // The same entry sent again is the same entry, its answers the last
+      // ones sent.
+      for (var name in ['Ada', 'changed']) {
+        var again = await apiClient.addEntry(
+          formId: formId,
+          uid: uid,
+          userTimestamp: userTimestamp,
+          answers: newFormTestCarAnswers(name: name),
+        );
+        expect(again.entryId.v, entryId);
+      }
 
       // Someone else, by bike: no seats asked, an answer to it is dropped.
       var other = await apiClient.addEntry(
@@ -415,7 +418,7 @@ void testFormServerGroup(
         'userTimestamp': '2026-07-14T10:00:00.000Z',
         'userId': isNotNull,
         'answers': [
-          {'id': 'name', 'text': 'Ada'},
+          {'id': 'name', 'text': 'changed'},
           {'id': 'transport', 'choiceId': 'car'},
           {'id': 'seats', 'int': 3},
           {'id': 'ok', 'bool': true},
@@ -484,6 +487,70 @@ void testFormServerGroup(
         () => apiClient.getEntries(formId, before: 'yesterday'),
         'invalid-argument',
       );
+    });
+
+    test('add_entry: corrected and sent again, one entry', () async {
+      var formId = await addForm(newFormTestForm());
+      var uid = newUid();
+      Future<String?> send(int seats) async => (await apiClient.addEntry(
+        formId: formId,
+        uid: uid,
+        userTimestamp: userTimestamp,
+        answers: newFormTestCarAnswers(seats: seats),
+      )).entryId.v;
+      Future<List<Object?>> seats() async {
+        var list = await apiClient.getEntries(formId);
+        var summary = list.summary.v!;
+        return [
+          for (var entry in list.entries.v!)
+            entry.answers.v!.firstWhere((a) => a.id.v == 'seats').intValue.v,
+          summary.entryCount.v,
+          summary.questions.v!['seats']!.intSum.v,
+        ];
+      }
+
+      var entryId = await send(3);
+      var created = (await apiClient.getEntries(
+        formId,
+      )).entries.v!.single.created.v;
+      expect(await send(1), entryId);
+      expect(await seats(), [1, 1, 1]);
+      expect(
+        (await apiClient.getEntries(formId)).entries.v!.single.created.v,
+        created,
+      );
+
+      // Someone else at the same time has an entry of their own.
+      await apiClient.addEntry(
+        formId: formId,
+        uid: newUid(),
+        userTimestamp: userTimestamp,
+        answers: newFormTestCarAnswers(seats: 5),
+      );
+      expect((await seats()).skip(2), [2, 6]);
+
+      // The form closed meanwhile: refused, the entry left as it is.
+      await forms.catalog.updateForm(
+        formId,
+        (form) => form.status.v = formStatusClosed,
+      );
+      await forms.synchronize();
+      await expectFormApiErrorCode(() => send(2), 'failed-precondition');
+      expect((await seats()).skip(2), [2, 6]);
+      await forms.catalog.updateForm(
+        formId,
+        (form) => form.status.v = formStatusOpen,
+      );
+      await forms.synchronize();
+
+      // Withdrawn, then sent again: a new entry, counted once.
+      await apiClient.withdrawEntry(
+        formId: formId,
+        entryId: entryId!,
+        uid: uid,
+      );
+      expect(await send(2), entryId);
+      expect((await seats()).skip(2), [2, 7]);
     });
 
     test('add_entry: refused answers come back, nothing stored', () async {
@@ -862,6 +929,74 @@ void testFormServerGroup(
             ['Ada', 'Voiture', 3, 'Oui', 'sat, sun', null],
             ['Bob', 'Voiture', 3, 'Oui', 'sat, sun', '0102030405'],
           ]);
+        });
+
+        test('auto: an entry corrected or deleted, the tab written '
+            'again', () async {
+          var formId = await addForm(newFormTestForm());
+          var spreadsheetId = newSpreadsheet();
+          await apiClient.setSheet(
+            formId,
+            spreadsheetId: spreadsheetId,
+            auto: true,
+          );
+          var uid = newUid();
+          Future<String> send(String name) async => (await apiClient.addEntry(
+            formId: formId,
+            uid: uid,
+            userTimestamp: userTimestamp,
+            answers: newFormTestCarAnswers(name: name),
+          )).entryId.v!;
+          List<Object?> names() => [
+            for (var row in rowsOf(spreadsheetId, 'Réponses')) row.first,
+          ];
+
+          var entryId = await send('Ada');
+          var bobId = await addEntry(formId, name: 'Bob');
+          await addEntry(formId, name: 'Cleo');
+          sheets.writes.clear();
+          expect(await send('Ada L.'), entryId);
+          expect(sheets.writes, ['write $spreadsheetId Réponses']);
+          expect(names(), ['Ada L.', 'Bob', 'Cleo']);
+
+          // Withdrawn by its respondent, deleted by an editor.
+          await apiClient.withdrawEntry(
+            formId: formId,
+            entryId: entryId,
+            uid: uid,
+          );
+          expect(names(), ['Bob', 'Cleo']);
+          await apiClient.deleteEntry(formId: formId, entryId: bobId);
+          expect(names(), ['Cleo']);
+          var sheet = (await apiClient.getSheet(formId)).sheet.v!;
+          expect(sheet.rowCount.v, 1);
+          expect(sheet.error.v, isNull);
+
+          // Google out of reach: deleted anyway, the sheet says it is late.
+          var danId = await addEntry(formId, name: 'Dan');
+          sheets.unavailable = true;
+          try {
+            await apiClient.deleteEntry(formId: formId, entryId: danId);
+          } finally {
+            sheets.unavailable = false;
+          }
+          expect((await apiClient.getEntries(formId)).entries.v!.length, 1);
+          sheet = (await apiClient.getSheet(formId)).sheet.v!;
+          expect(sheet.error.v, isNotNull);
+          expect(names(), ['Cleo', 'Dan']);
+        });
+
+        test('not auto: a delete leaves the tab until the next sync', () async {
+          var formId = await addForm(newFormTestForm());
+          var entryId = await addEntry(formId);
+          var spreadsheetId = newSpreadsheet();
+          await apiClient.setSheet(formId, spreadsheetId: spreadsheetId);
+          sheets.writes.clear();
+          await apiClient.deleteEntry(formId: formId, entryId: entryId);
+          expect(sheets.writes, isEmpty);
+          expect(rowsOf(spreadsheetId, 'Réponses'), hasLength(1));
+          await apiClient.syncSheet(formId);
+          expect(rowsOf(spreadsheetId, 'Réponses'), isEmpty);
         });
 
         test('auto: Google out of reach, the entry kept', () async {

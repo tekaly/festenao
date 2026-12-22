@@ -23,7 +23,9 @@ answers elsewhere. Without one, the page plays the demo forms
 (`FormPlayerApiDemo`, `demo/demo`, `demo/page`, `demo/closed`).
 
 The respondent id (`formPlayerNewRespondentId`) is a random id the device
-keeps: sent again with the same id and time, an answer stays one entry.
+keeps: sent again with the same id and time, an answer stays one entry, with
+the last answers sent. The server takes a correction for a day: later the page
+sends it as a new entry.
 
 The page keeps on the device (`FormPlayerLocal`, a `KvStore` of
 tekartik_prefs, the local storage of the browser; in memory when none is

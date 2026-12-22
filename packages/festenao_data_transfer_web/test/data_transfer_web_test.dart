@@ -103,6 +103,17 @@ void main() {
       ),
     );
     _paste(web.document.body!, _dataTransfer(text: 'https://a.com/c.mp3'));
+    // The cells of a spreadsheet in a text field, their picture too: the
+    // field's.
+    _paste(
+      textArea,
+      _dataTransfer(
+        files: [
+          _file([3], 'image.png'),
+        ],
+        text: 'a\tb',
+      ),
+    );
     await Future<void>.delayed(Duration.zero);
     expect(pasted, hasLength(3));
     expect(pasted[0].files.single.name, 'a.png');

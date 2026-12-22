@@ -52,6 +52,8 @@ it, so an answer refused on the server is refused the same way in the form.
   keep (normalized, hidden and unknown questions dropped) and the errors by
   question id. Map `FormAnswerError.code` (`formAnswerError*`) to a message,
   with a generic one for a code you do not know.
+* An `int` answer is within `intMin` and `intMax`, and within
+  ±`formIntMaxValue` (2^53 - 1) without them: the sums stay right.
 * Dates are `yyyy-MM-dd` strings, `openAt` and `closeAt` ISO 8601 UTC
   strings (`isOpenAt(now)`).
 * Before opening a form, `formDefinitionIssues(form)` must be empty.

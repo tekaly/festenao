@@ -8,9 +8,10 @@ The forms of a festenao project (tkform), on top of the pure Dart core
   (`app/<app>/project/<projectId>/data/form`).
 - `FormServerHandler`: the api commands of a server app. `form/get` gives
   the definition of an open form to anyone, `form/add_entry` checks the
-  answers against the stored form and stores them once, `form/delete_entry`
-  withdraws an entry, `form/entry_list` gives the entries and the summary to
-  the writers of the project.
+  answers against the stored form and stores them once (sent again corrected,
+  they replace the entry for a day), `form/delete_entry` withdraws an entry,
+  `form/entry_list` gives the entries and the summary to the writers of the
+  project. The forms of a deleted project are not served.
 - `FormApiClient`: the same commands from an app or a page.
 - `FormFirestoreDatabase`: the results (entries and their summary), kept by
   the server in `app/<app>/form_result`, a collection no security rule

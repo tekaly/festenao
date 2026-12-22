@@ -92,6 +92,35 @@ void main() {
         );
       }
     });
+    test('declared commands: what they say, not their name', () {
+      ApiCommandDef def(String name, {bool readOnly = false}) =>
+          ApiCommandDef(name: name, description: name, readOnly: readOnly);
+      expect(festenaoAppStatusIsReadCommand('declared/entry_list'), isFalse);
+      expect(festenaoAppStatusIsReadCommand('declared/get-or-add'), isTrue);
+      festenaoAppStatusAddCommandDefs([
+        def('declared/entry_list', readOnly: true),
+        def('declared/get-or-add'),
+        def('declared/entry_add'),
+        def('declared/get', readOnly: true),
+      ]);
+      expect(festenaoAppStatusIsReadCommand('declared/entry_list'), isTrue);
+      expect(festenaoAppStatusIsReadCommand('declared/get-or-add'), isFalse);
+      expect(festenaoAppStatusIsReadCommand('declared/entry_add'), isFalse);
+      expect(festenaoAppStatusIsReadCommand('declared/get'), isTrue);
+      // Declared twice: it only reads when both say so.
+      festenaoAppStatusAddCommandDefs([
+        def('declared/entry_list'),
+        def('declared/entry_add', readOnly: true),
+        def('declared/get', readOnly: true),
+      ]);
+      expect(festenaoAppStatusIsReadCommand('declared/entry_list'), isFalse);
+      expect(festenaoAppStatusIsReadCommand('declared/entry_add'), isFalse);
+      expect(festenaoAppStatusIsReadCommand('declared/get'), isTrue);
+      // The commands of the server itself stay served.
+      festenaoAppStatusAddCommandDefs([def('echo'), def('timestamp')]);
+      expect(festenaoAppStatusIsReadCommand('echo'), isTrue);
+      expect(festenaoAppStatusIsReadCommand('timestamp'), isTrue);
+    });
     test('paths', () {
       expect(
         festenaoAppStatusDocument('my_app').path,

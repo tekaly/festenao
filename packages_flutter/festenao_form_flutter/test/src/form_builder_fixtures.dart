@@ -54,6 +54,9 @@ class FormBuilderTestApiClient implements FormApiClient {
   /// The sheet commands received: `set <id> <tab> <auto>`, `sync`.
   final sheetCalls = <String>[];
 
+  /// Called at each [setSheet], before its answer.
+  Future<void> Function()? onSetSheet;
+
   /// When set, this many answers instead (`e<n>` down to `e1`, a car each,
   /// one a minute), listed by `limit` and `before` as the server lists
   /// them.
@@ -78,6 +81,7 @@ class FormBuilderTestApiClient implements FormApiClient {
     bool auto = false,
   }) async {
     sheetCalls.add('set $spreadsheetId $tab $auto');
+    await onSetSheet?.call();
     if (spreadsheetId == 'not_shared_spreadsheet') {
       throw (ApiError()
             ..code.v = 'permission-denied'

@@ -4,8 +4,12 @@ import 'package:festenao_admin_base_app/screen/admin_app_scaffold.dart';
 import 'package:festenao_admin_base_app/screen/fs_app_edit_screen.dart';
 import 'package:festenao_admin_base_app/screen/fs_app_edit_screen_bloc.dart';
 import 'package:festenao_admin_base_app/screen/fs_app_project_view_screen_bloc.dart';
+import 'package:festenao_admin_base_app/screen/fs_app_user_edit_screen_bloc.dart';
 import 'package:festenao_admin_base_app/screen/fs_app_view_screen.dart';
+import 'package:festenao_admin_base_app/screen/project_root_user_edit_screen_bloc.dart';
 import 'package:festenao_admin_base_app/view/app_identity_info_tile.dart';
+import 'package:festenao_common/festenao_api.dart';
+
 import 'package:festenao_common/firebase/firestore_database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +18,17 @@ import 'package:tkcms_common/tkcms_firestore.dart';
 import 'package:tkcms_common/tkcms_flavor.dart';
 
 const _timeout = Timeout(Duration(minutes: 2));
+
+/// An api that only records what it is asked.
+class _RecordingApiService extends FestenaoApiService {
+  final commands = <String?>{};
+
+  @override
+  Future<R> httpGetApiResult<R extends ApiResult>(ApiRequest request) async {
+    commands.add(request.command.v);
+    throw StateError('recorded');
+  }
+}
 
 Widget _app(Widget home) => MaterialApp(
   localizationsDelegates: festenaoAdminAppAllLocalizationsDelegates,
@@ -201,5 +216,61 @@ void main() {
 
     expect((await lastState(fsDatabase.appId)).isAppAdmin, isTrue);
     expect((await lastState('other_app')).isAppAdmin, isFalse);
+  }, timeout: _timeout);
+
+  test('the api changes the projects of its own app only', () async {
+    var api = _RecordingApiService();
+    globalFestenaoApiServiceOrNull = api;
+    addTearDown(() => globalFestenaoApiServiceOrNull = null);
+    const projectId = 'fest';
+    var otherDb = fsDatabase.copyWithAppId('other_app').projectDb;
+    await otherDb
+        .fsEntityRef(projectId)
+        .set(fsDatabase.firestore, FsProject()..name.v = 'Fest');
+    Future<bool> isOtherMember(String userId) async =>
+        (await otherDb
+                .fsEntityUserAccessRef(projectId, userId)
+                .get(fsDatabase.firestore))
+            .exists;
+
+    Future<FsAppProjectViewScreenBloc> newViewBloc(String appId) async {
+      var bloc = FsAppProjectViewScreenBloc(projectId: projectId, appId: appId);
+      addTearDown(bloc.dispose);
+      await bloc.state.firstWhere((state) => state.identity != null);
+      return bloc;
+    }
+
+    Future<void> saveUser(String appId, String? projectId) async {
+      var bloc = FsAppUserEditScreenBloc(
+        param: FsAppUserEditScreenParam(
+          userId: 'u2',
+          appId: appId,
+          projectId: projectId,
+        ),
+      );
+      addTearDown(bloc.dispose);
+      await bloc.save(
+        AdminProjectUserEditData(userId: 'u2')
+          ..user = (TkCmsEditedFsUserAccess()..read.v = true),
+      );
+    }
+
+    // Another app: written in that app.
+    var bloc = await newViewBloc('other_app');
+    await bloc.joinProject(projectId);
+    expect(await isOtherMember(userId), isTrue);
+    await bloc.leaveProject(projectId);
+    expect(await isOtherMember(userId), isFalse);
+    await saveUser('other_app', projectId);
+    expect(await isOtherMember('u2'), isTrue);
+    expect(api.commands, isEmpty);
+
+    // The app of the api, and the users of any app: through the api.
+    bloc = await newViewBloc(fsDatabase.appId);
+    await expectLater(bloc.joinProject(projectId), throwsStateError);
+    await expectLater(bloc.leaveProject(projectId), throwsStateError);
+    await expectLater(saveUser(fsDatabase.appId, projectId), throwsStateError);
+    await expectLater(saveUser('other_app', null), throwsStateError);
+    expect(api.commands, hasLength(4));
   }, timeout: _timeout);
 }

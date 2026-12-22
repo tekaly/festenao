@@ -61,6 +61,7 @@ export 'src/form_model.dart'
         CvFormQuestion,
         CvFormQuestionChoice,
         CvFormQuestionCondition,
+        formIntMaxValue,
         formLanguageDefault,
         formLayoutPage,
         formLayoutScreens,

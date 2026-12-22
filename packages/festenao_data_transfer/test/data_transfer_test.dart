@@ -146,6 +146,13 @@ void main() {
         dataTransferParseUriList('file:///C:/Music/a.mp3', windows: true).paths,
         [r'C:\Music\a.mp3'],
       );
+      // A file with no path here does not lose the other ones.
+      parsed = dataTransferParseUriList(
+        'file:///home/me/a.mp3\nfile://nas/music/b.mp3\n'
+        'file:///home/me/c#1.mp3\nfile:///home/me/d%231.mp3\n',
+      );
+      expect(parsed.paths, ['/home/me/a.mp3', '/home/me/d#1.mp3']);
+      expect(parsed.uris, isEmpty);
     });
   });
 

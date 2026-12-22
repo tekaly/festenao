@@ -99,6 +99,135 @@ Future<void> main() async {
     );
   });
 
+  test('the lists of the forms read, in read only too', () {
+    var reads = [
+      for (var def in handler.commandDefs)
+        if (festenaoAppStatusIsReadCommand(def.name)) def.name,
+    ];
+    expect(reads, [
+      apiCommandFormGet,
+      apiCommandFormReportList,
+      apiCommandFormEntryList,
+      apiCommandFormSheetGet,
+    ]);
+    // No command of the server that writes passes for a reading one (its
+    // cron is always served).
+    for (var def in testContext.serverApp!.commandDefs) {
+      if (def.name != commandCron && festenaoAppStatusIsReadCommand(def.name)) {
+        expect(def.readOnly, isTrue, reason: def.name);
+      }
+    }
+  });
+
+  test('the forms of a missing or deleted project: not found', () async {
+    var app = testContext.serverApp!.app;
+    var firestore = testContext.ffContext.firestore;
+    var projectId = (await testContext.projectApiClient.createEntity(
+      entity: FsProject()..name.v = 'Deleted',
+    )).id;
+    var forms = await FormTestCatalog.open(
+      firestore: firestore,
+      app: app,
+      projectId: projectId,
+    );
+    try {
+      var formId = (await forms.catalog.addForm(newFormTestForm())).id;
+      await forms.synchronize();
+      var client = FormApiClient(
+        apiService: testContext.apiService,
+        projectId: projectId,
+      );
+      var stamp = DateTime.timestamp().microsecondsSinceEpoch;
+      Future<Object?> send(String uid, {bool test = false}) => client.addEntry(
+        formId: formId,
+        uid: '${uid}_$stamp',
+        userTimestamp: DateTime.utc(2026, 7, 14, 10),
+        answers: newFormTestCarAnswers(),
+        test: test,
+      );
+      Future<void> expectClosed() async {
+        for (var call in <Future<Object?> Function()>[
+          () => client.getForm(formId),
+          () => send('u2'),
+          () => client.report(
+            formId: formId,
+            uid: 'reporter_$stamp',
+            reason: formReportReasonSpam,
+          ),
+        ]) {
+          await expectFormApiErrorCode(call, 'not-found');
+        }
+      }
+
+      await send('u1');
+      expect((await client.getForm(formId)).open.v, isTrue);
+
+      // Marked deleted, its data still there.
+      var project = firestore.doc('app/$app/project/$projectId');
+      await testContext.projectApiClient.deleteEntity(entityId: projectId);
+      expect((await project.get()).data['deleted'], isTrue);
+      await expectClosed();
+      var database = handler.database(app);
+      var ref = client.formRef(formId);
+      expect((await database.getEntries(ref)).length, 1);
+
+      // Restored: open again.
+      await project.update({'deleted': false});
+      expect((await client.getForm(formId)).open.v, isTrue);
+
+      // Gone.
+      await project.delete();
+      await expectClosed();
+      expect((await database.getEntries(ref)).length, 1);
+    } finally {
+      await forms.close();
+    }
+  });
+
+  test('a correction sent after a day: already exists', () async {
+    var app = testContext.serverApp!.app;
+    var firestore = testContext.ffContext.firestore;
+    var now = DateTime.utc(2026, 7, 14, 12);
+    var late = FormServerHandler(
+      options: FormServerHandlerOptions(
+        apps: [app],
+        firestore: firestore,
+        requireProjectWriter: handler.options.requireProjectWriter,
+        now: () => now,
+      ),
+    );
+    var projectId = (await testContext.projectApiClient.createEntity(
+      entity: FsProject()..name.v = 'Late',
+    )).id;
+    var forms = await FormTestCatalog.open(
+      firestore: firestore,
+      app: app,
+      projectId: projectId,
+    );
+    try {
+      var formId = (await forms.catalog.addForm(newFormTestForm())).id;
+      await forms.synchronize();
+      Future<ApiFormAddEntryResult> send(int seats) => late.onAddEntryCommand(
+        ApiRequest(command: apiCommandFormAddEntry)
+          ..app.v = app
+          ..setQuery(
+            ApiFormAddEntryQuery()
+              ..projectId.v = projectId
+              ..formId.v = formId
+              ..uid.v = 'late'
+              ..userTimestamp.v = '2026-07-14T10:00:00.000Z'
+              ..answers.v = newFormTestCarAnswers(seats: seats),
+          ),
+      );
+      var entryId = (await send(3)).entryId.v;
+      now = now.add(formEntryWithdrawDelay + const Duration(minutes: 1));
+      expect((await send(3)).entryId.v, entryId);
+      await expectFormApiErrorCode(() => send(1), 'already-exists');
+    } finally {
+      await forms.close();
+    }
+  });
+
   test('a report stored for the admins, too many refused', () async {
     var app = testContext.serverApp!.app;
     var projectId = (await testContext.projectApiClient.createEntity(

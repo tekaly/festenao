@@ -445,6 +445,122 @@ void main() {
     });
   });
 
+  testWidgets('a broken condition: said, not repaired, refused', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var strings = const FormBuilderStrings('en');
+    var sources = [
+      ...formBuilderTestRidesForm().questionList,
+      CvFormQuestion()
+        ..id.v = 'ok'
+        ..type.v = formQuestionTypeBool
+        ..text.v = 'Sure?',
+    ];
+    CvFormQuestionCondition condition(String questionId, String? choiceId) =>
+        CvFormQuestionCondition()
+          ..questionId.v = questionId
+          ..choiceIds.setValue(choiceId == null ? null : [choiceId]);
+
+    /// Opens the editor of a question with [conditions]; what it gave.
+    Future<List<CvFormQuestion?>> open(
+      List<CvFormQuestionCondition> conditions,
+    ) async {
+      var results = <CvFormQuestion?>[];
+      await tester.pumpWidget(
+        _app(
+          Builder(
+            key: UniqueKey(),
+            builder: (context) => TextButton(
+              onPressed: () async => results.add(
+                await Navigator.push<CvFormQuestion>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => FormQuestionEditScreen(
+                      question: CvFormQuestion()
+                        ..id.v = 'plate'
+                        ..type.v = formQuestionTypeText
+                        ..text.v = 'Plate'
+                        ..conditions.v = conditions,
+                      sources: sources,
+                    ),
+                  ),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      return results;
+    }
+
+    Future<void> ok() async {
+      await tester.tap(find.byKey(const ValueKey('form_question_ok')));
+      await tester.pumpAndSettle();
+    }
+
+    // Its choice was deleted: said at once, OK refused, then another choice
+    // picked.
+    var results = await open([condition('transport', 'boat')]);
+    expect(find.text(strings.issue(formIssueConditionChoice)), findsOneWidget);
+    expect(find.text(strings.anyAnswer), findsNothing);
+    await ok();
+    expect(results, isEmpty);
+    expect(find.text(strings.issue(formIssueConditionChoice)), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('form_condition_0_car')));
+    await tester.pumpAndSettle();
+    expect(find.text(strings.issue(formIssueConditionChoice)), findsNothing);
+    await ok();
+    expect(results.single!.conditions.v!.single.toMap(), {
+      'questionId': 'transport',
+      'choiceIds': ['car'],
+    });
+
+    // Its question was deleted: removed by the organizer only.
+    results = await open([
+      condition('gone', 'car'),
+      condition('transport', 'bike'),
+    ]);
+    await ok();
+    expect(results, isEmpty);
+    expect(
+      find.text(strings.issue(formIssueConditionQuestion)),
+      findsOneWidget,
+    );
+    await tester.tap(find.byIcon(Icons.close).first);
+    await tester.pumpAndSettle();
+    await ok();
+    expect(results.single!.conditions.v!.single.toMap(), {
+      'questionId': 'transport',
+      'choiceIds': ['bike'],
+    });
+
+    // Its question became a yes or no.
+    results = await open([condition('ok', 'car')]);
+    await ok();
+    expect(results, isEmpty);
+    await tester.tap(find.text('Yes'));
+    await tester.pumpAndSettle();
+    await ok();
+    expect(results.single!.conditions.v!.single.toMap(), {
+      'questionId': 'ok',
+      'bool': true,
+    });
+
+    // One of its choices deleted: the other still holds as before.
+    results = await open([
+      condition('transport', 'boat')..choiceIds.v = ['boat', 'car'],
+    ]);
+    expect(find.text(strings.issue(formIssueConditionChoice)), findsNothing);
+    await ok();
+    expect(results.single!.conditions.v!.single.choiceIds.v, ['car']);
+  });
+
   testWidgets('the player in a Flutter app: the questions that show', (
     tester,
   ) async {
@@ -555,6 +671,130 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.deleted, ['e2']);
   });
+  testWidgets('a delete: the row its sheet keeps', (tester) async {
+    tester.view.physicalSize = const Size(1000, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var strings = const FormBuilderStrings('en');
+    var api = FormBuilderTestApiClient()..sheetAvailable = true;
+
+    /// The text of the dialog deleting the answer at [index].
+    Future<String> deleteText({
+      required bool? auto,
+      required int index,
+      bool showTests = false,
+    }) async {
+      api.sheet = auto == null
+          ? null
+          : (CvFormSheet()
+              ..spreadsheetId.v = 'spreadsheet_0123456789'
+              ..tab.v = 'Rides'
+              ..auto.setValue(auto ? true : null));
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: FormResultsView(
+              key: UniqueKey(),
+              apiClient: api,
+              formId: 'f1',
+              form: formBuilderTestRidesForm(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (showTests) {
+        await tester.tap(find.byType(Switch));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byType(ExpansionTile).at(index));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      var text = tester
+          .widget<Text>(
+            find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.textContaining(strings.deleteEntryConfirm),
+            ),
+          )
+          .data!;
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      return text;
+    }
+
+    // Written on demand: it says so, but for a test answer.
+    expect(
+      await deleteText(auto: false, index: 0),
+      '${strings.deleteEntryConfirm}\n\n'
+      'Its row stays in the linked spreadsheet until you press '
+      '"Write again".',
+    );
+    expect(
+      await deleteText(auto: false, index: 0, showTests: true),
+      strings.deleteEntryConfirm,
+    );
+    // The server removes it, or there is no sheet.
+    expect(await deleteText(auto: true, index: 0), strings.deleteEntryConfirm);
+    expect(await deleteText(auto: null, index: 0), strings.deleteEntryConfirm);
+    expect(
+      const FormBuilderStrings('fr').deleteEntrySheet,
+      'Sa ligne reste dans la feuille liée tant que vous ne touchez pas '
+      '« Synchroniser ».',
+    );
+  });
+
+  testWidgets('a form deleted: its spreadsheet unlinked first', (tester) async {
+    var catalog = await _openCatalog(tester, 'delete.db');
+    try {
+      for (var offline in [false, true]) {
+        late String formId;
+        await tester.runAsync(
+          () async =>
+              formId = (await catalog.addForm(formBuilderTestRidesForm())).id,
+        );
+        Future<SdbForm?> getForm() async => (await tester.runAsync(
+          () async => (form: await catalog.getForm(formId)),
+        ))!.form;
+        var api = FormBuilderTestApiClient();
+        bool? thereWhenUnlinked;
+        api.onSetSheet = () async {
+          thereWhenUnlinked = (await catalog.getForm(formId)) != null;
+          if (offline) {
+            throw StateError('offline');
+          }
+        };
+        var deleted = 0;
+        await tester.pumpWidget(
+          _app(
+            FormScreen(
+              key: UniqueKey(),
+              catalog: catalog,
+              formId: formId,
+              apiClient: api,
+              onDeleted: () => deleted++,
+            ),
+          ),
+        );
+        await _pumpUntil(tester, find.byKey(const ValueKey('form_menu')));
+        await tester.tap(find.byKey(const ValueKey('form_menu')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+        await _settle(tester);
+        expect(api.sheetCalls, ['set null null false']);
+        expect(thereWhenUnlinked, isTrue);
+        // Deleted even when the server is out of reach.
+        expect(await getForm(), isNull, reason: 'offline $offline');
+        expect(deleted, 1);
+      }
+    } finally {
+      await _closeCatalog(tester, catalog);
+    }
+  });
+
   testWidgets('many answers: read page by page as it scrolls, to the last', (
     tester,
   ) async {

@@ -180,6 +180,54 @@ void main() {
       );
     });
 
+    test('int: never larger than what a sum can hold', () {
+      expect(formIntMaxValue, 9007199254740991);
+      var question = testQuestion('q', formQuestionTypeInt);
+      expect(code(question, intAnswer('q', formIntMaxValue)), isNull);
+      expect(code(question, intAnswer('q', -formIntMaxValue)), isNull);
+      var high = formValidateAnswer(
+        question,
+        intAnswer('q', formIntMaxValue + 1),
+      )!;
+      expect(
+        [high.code, high.limit],
+        [formAnswerErrorTooHigh, formIntMaxValue],
+      );
+      var low = formValidateAnswer(
+        question,
+        intAnswer('q', -formIntMaxValue - 1),
+      )!;
+      expect([low.code, low.limit], [formAnswerErrorTooLow, -formIntMaxValue]);
+
+      // The bound of the question that is within it stays the limit.
+      question.intMin.v = 0;
+      expect(
+        formValidateAnswer(
+          question,
+          intAnswer('q', -formIntMaxValue - 1),
+        )!.limit,
+        0,
+      );
+
+      // The integer of an other choice too.
+      var choice = testQuestion(
+        'q',
+        formQuestionTypeChoice,
+        choices: ['a', 'other'],
+        otherChoice: 'other',
+      );
+      choice.choice('other')!.otherType.v = formOtherTypeInt;
+      expect(
+        code(
+          choice,
+          CvFormAnswer()
+            ..choiceId.v = 'other'
+            ..intValue.v = formIntMaxValue + 1,
+        ),
+        formAnswerErrorTooHigh,
+      );
+    });
+
     test('bool: no is an answer', () {
       var question = testQuestion('q', formQuestionTypeBool, required: true);
       expect(code(question, boolAnswer('q', false)), isNull);

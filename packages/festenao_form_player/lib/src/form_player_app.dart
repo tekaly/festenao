@@ -349,7 +349,7 @@ class _FormPageState extends State<_FormPage> {
 
   /// The respondent id and the time of the answers being sent: those of
   /// the answers kept on the device when restored, the same at each try,
-  /// so that a retry stays one entry.
+  /// so that a retry stays one entry, its answers corrected or not.
   String? _entryUid;
   DateTime? _userTimestamp;
 
@@ -504,7 +504,9 @@ class _FormPageState extends State<_FormPage> {
         }
         return;
       case FormPlayerSendStatus.failed:
-        // Kept on the device: the player offers to try again.
+        // Kept on the device: the player offers to try again (a new entry
+        // if it became one).
+        _userTimestamp = entry.userDateTime;
         if (mounted) {
           setState(() => _notice = _Notice.notSent);
         }

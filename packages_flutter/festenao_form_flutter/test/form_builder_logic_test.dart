@@ -3,6 +3,8 @@ import 'package:festenao_form_common/festenao_form_api.dart';
 import 'package:festenao_form_flutter/festenao_form_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'src/form_builder_fixtures.dart';
+
 void main() {
   setUpAll(initFormBuilders);
 
@@ -130,6 +132,38 @@ void main() {
     expect(formCsvCell(''), '');
     expect(formCsvCell(-3), -3);
     expect(formCsvCell(null), '');
+  });
+
+  test('csv: no formula after a separator inside a cell', () {
+    // An app separating the columns with `;` (or a tab) splits there.
+    expect(formCsvCell('x;=1+1'), "x;'=1+1");
+    expect(formCsvCell('x\t=1+1'), "x\t'=1+1");
+    expect(formCsvCell('x\n=1+1'), "x\n'=1+1");
+    expect(formCsvCell('x\r\n@a'), "x\r\n'@a");
+    expect(formCsvCell('a;+1;-2;@b'), "a;'+1;'-2;'@b");
+    // Quoted on the way.
+    expect(formCsvCell('x;"=1+1"'), "x;\"'=1+1\"");
+    // From the first character on.
+    expect(formCsvCell('=1;=2'), "'=1;'=2");
+    expect(formCsvCell('\t=1'), "'\t'=1");
+    // Left as they are: not where a cell starts.
+    expect(formCsvCell('1+1=2; ok'), '1+1=2; ok');
+    expect(formCsvCell('a@b.fr;c@d.fr'), 'a@b.fr;c@d.fr');
+    expect(formCsvCell('Lyon - Paris\nTrain'), 'Lyon - Paris\nTrain');
+
+    // In the file, from the answer of a public form.
+    var csv = formResultsCsv(formBuilderTestRidesForm(), [
+      CvFormEntry()
+        ..id.v = 'e1'
+        ..created.v = '2026-12-06T10:00:00.000Z'
+        ..answers.v = [
+          CvFormAnswer()
+            ..id.v = 'transport'
+            ..choiceId.v = 'x;=1+1',
+        ],
+    ]);
+    expect(csv, isNot(contains(';=')));
+    expect(csv, contains("x;'=1+1"));
   });
 
   test('csv: the answers, the tests left out, the oldest first', () {

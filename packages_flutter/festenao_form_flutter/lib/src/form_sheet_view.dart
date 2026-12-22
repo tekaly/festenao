@@ -47,6 +47,10 @@ class FormSheetView extends StatefulWidget {
   /// Opens the spreadsheet; none (no open action) when null.
   final void Function(Uri uri)? onOpen;
 
+  /// Called with the sheet of the form once read and at each change, null
+  /// when none is linked.
+  final void Function(CvFormSheet? sheet)? onSheet;
+
   /// The sheet of the form [formId].
   const FormSheetView({
     super.key,
@@ -54,6 +58,7 @@ class FormSheetView extends StatefulWidget {
     required this.formId,
     required this.form,
     this.onOpen,
+    this.onSheet,
   });
 
   @override
@@ -70,11 +75,16 @@ class _FormSheetViewState extends State<FormSheetView> {
     unawaited(_load());
   }
 
+  void _setResult(ApiFormSheetResult result) {
+    setState(() => _result = result);
+    widget.onSheet?.call(result.sheet.v);
+  }
+
   Future<void> _load() async {
     try {
       var result = await widget.apiClient.getSheet(widget.formId);
       if (mounted) {
-        setState(() => _result = result);
+        _setResult(result);
       }
     } catch (_) {
       // A server without the sheet commands: nothing shown.
@@ -88,7 +98,7 @@ class _FormSheetViewState extends State<FormSheetView> {
     try {
       var result = await action();
       if (mounted) {
-        setState(() => _result = result);
+        _setResult(result);
       }
       messenger.showSnackBar(SnackBar(content: Text(strings.sheetWritten)));
     } catch (e) {
@@ -117,7 +127,7 @@ class _FormSheetViewState extends State<FormSheetView> {
       ),
     );
     if (result != null && mounted) {
-      setState(() => _result = result);
+      _setResult(result);
     }
   }
 

@@ -195,8 +195,9 @@ bool dataTransferIsTextField(web.EventTarget? target) {
 /// [read] asks `navigator.clipboard` (the browser may ask the user first);
 /// written as [DataTransferClipboardWriterWeb] does.
 ///
-/// A paste in a text field with no file stays the field's (not reported);
-/// a paste reported is not pasted in the page (`preventDefault`).
+/// A paste in a text field with no file, or with a text and its picture (the
+/// cells of a spreadsheet), stays the field's (not reported); a paste
+/// reported is not pasted in the page (`preventDefault`).
 class DataTransferClipboardWeb
     implements DataTransferClipboard, DataTransferClipboardWriter {
   /// Creates the clipboard of the paste events of [target] (the document
@@ -221,9 +222,14 @@ class DataTransferClipboardWeb
 
   void _onPaste(web.ClipboardEvent event) {
     var content = dataTransferContentFromBrowser(event.clipboardData);
-    if (content.isEmpty ||
-        (content.files.isEmpty && dataTransferIsTextField(event.target))) {
+    if (content.isEmpty) {
       return;
+    }
+    if (dataTransferIsTextField(event.target)) {
+      var onlyImages = content.images.length == content.files.length;
+      if (content.files.isEmpty || (content.text != null && onlyImages)) {
+        return;
+      }
     }
     event.preventDefault();
     _pastes.add(content);

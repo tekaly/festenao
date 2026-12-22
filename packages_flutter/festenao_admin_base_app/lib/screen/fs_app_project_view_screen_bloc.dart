@@ -1,8 +1,6 @@
 import 'package:festenao_admin_base_app/firebase/firestore_database.dart';
 import 'package:festenao_admin_base_app/screen/fs_app_view_screen_bloc.dart';
 import 'package:festenao_admin_base_app/screen/fs_apps_screen_bloc.dart';
-import 'package:festenao_common/api/festenao_api_client.dart'
-    show globalFestenaoApiServiceOrNull;
 import 'package:festenao_common/api/festenao_api_fs_entity_client.dart';
 import 'package:festenao_common/data/src/import.dart';
 import 'package:festenao_common/festenao_firestore.dart';
@@ -112,9 +110,9 @@ class FsAppProjectViewScreenBloc
   }
 
   /// The api client of the projects when the app has an api, null otherwise
-  /// (a service account writes the access directly).
+  /// (written directly, see [projectApiServiceOrNull]).
   FestenaoApiFsEntityClient<TkCmsFsEntity>? get _projectApiClient {
-    var apiService = globalFestenaoApiServiceOrNull;
+    var apiService = projectApiServiceOrNull;
     if (apiService == null) {
       return null;
     }

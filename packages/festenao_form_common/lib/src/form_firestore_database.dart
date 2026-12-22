@@ -36,6 +36,22 @@ String formEntryId({required String uid, required String userTimestamp}) {
   return base64Url.encode(digest.bytes.sublist(0, 15));
 }
 
+/// What [FormFirestoreDatabase.putEntry] did.
+enum FormEntryPutResult {
+  /// Stored as a new entry.
+  added,
+
+  /// Stored in place of the entry sent before with other answers.
+  changed,
+
+  /// The same answers as the entry stored: left as it is.
+  unchanged,
+
+  /// Other answers than the entry stored, whose day to change it is over:
+  /// left as it is.
+  tooLate,
+}
+
 /// What [FormFirestoreDatabase.deleteEntry] did.
 enum FormEntryDeleteResult {
   /// Deleted, its answers taken out of the summary.
@@ -85,6 +101,14 @@ class FormFirestoreDatabase {
   /// The entry [entryId] of a form.
   CvDocumentReference<FsFormEntry> entryRef(FormRef ref, String entryId) =>
       entryCollection(ref).doc(entryId);
+
+  /// Whether the project [projectId] exists and is not deleted (one marked
+  /// deleted keeps its data until its purge).
+  Future<bool> hasProject(String projectId) async {
+    var project = await firestore.doc('app/$app/project/$projectId').get();
+    return project.exists &&
+        project.data[tkCmsFsEntityModel.deleted.name] != true;
+  }
 
   /// The definition of a form as its project stores it now, whatever its
   /// status; null when there is none (never created, or deleted).
@@ -270,41 +294,119 @@ class FormFirestoreDatabase {
     });
   }
 
-  /// Stores [entry] (its project, form, version, respondent, times and
-  /// answers set) and counts it in the summary unless it is a test, in one
-  /// transaction. Its id is [formEntryId]: the entry of a respondent and a
-  /// user timestamp already stored is left as it is.
-  ///
-  /// Returns the stored entry, its path set.
+  /// Stores [entry] ([putEntry]); the stored entry, its path set.
   Future<FsFormEntry> addEntry(FormRef ref, FsFormEntry entry) async =>
-      (await storeEntry(ref, entry)).entry;
+      (await putEntry(ref, entry)).entry;
 
-  /// [addEntry], telling whether the entry was [added] (false: it was
-  /// stored already, [entry] is the one stored then).
+  /// [putEntry], telling whether the entry was [added] (false: it was
+  /// stored already, [entry] is the one stored now).
   Future<({FsFormEntry entry, bool added})> storeEntry(
     FormRef ref,
     FsFormEntry entry,
   ) async {
+    var (entry: stored, :result) = await putEntry(ref, entry);
+    return (entry: stored, added: result == FormEntryPutResult.added);
+  }
+
+  /// Stores [entry] (its project, form, version, respondent, times and
+  /// answers set) and counts it in the summary unless it is a test, in one
+  /// transaction. Its id is [formEntryId]: a respondent sending again with
+  /// the same user timestamp sends the same entry.
+  ///
+  /// Sent again with other answers (corrected after a send that seemed to
+  /// fail), it replaces the entry stored and the summary is corrected; it
+  /// keeps its first `created`, so its time in the list and the day the
+  /// respondent has to withdraw it do not move. After that day
+  /// ([formEntryWithdrawDelay]) the stored entry no longer changes
+  /// ([FormEntryPutResult.tooLate]). Sent again once deleted, it is a new
+  /// entry.
+  ///
+  /// The answers are compared as [form] (the one [entry] was checked
+  /// against, when given) reads them: the answer to a question removed from
+  /// the form since is not a change.
+  ///
+  /// Returns the entry stored now, its path set.
+  Future<({FsFormEntry entry, FormEntryPutResult result})> putEntry(
+    FormRef ref,
+    FsFormEntry entry, {
+    CvFormDefinitionMixin? form,
+  }) async {
     var entryRef = this.entryRef(
       ref,
       formEntryId(uid: entry.uid.v!, userTimestamp: entry.userTimestamp.v!),
     );
     var summaryRef = this.summaryRef(ref);
+    var answers = entry.answers.v ?? const <CvFormAnswer>[];
+    var sent = entry.created.v!;
     return await firestore.cvRunTransaction((txn) async {
       var existing = await txn.refGet(entryRef);
-      if (existing.exists) {
-        return (entry: existing, added: false);
+      if (!existing.exists) {
+        entry.created.v = sent;
+        if (!entry.isTest) {
+          var summary = await txn.refGet(summaryRef);
+          _setSummaryRef(summary, ref);
+          formSummaryApply(summary, answers);
+          summary.lastEntry.v = sent;
+          txn.refSet(summaryRef, summary);
+        }
+        txn.refSet(entryRef, entry);
+        return (
+          entry: entry..path = entryRef.path,
+          result: FormEntryPutResult.added,
+        );
       }
-      if (!entry.isTest) {
+
+      var before = existing.answers.v ?? const <CvFormAnswer>[];
+      if (existing.isTest == entry.isTest &&
+          _sameAnswers(
+            form == null ? before : formValidateAnswers(form, before).answers,
+            answers,
+          )) {
+        return (entry: existing, result: FormEntryPutResult.unchanged);
+      }
+      if (_isWithdrawDelayOver(existing, sent.toDateTime())) {
+        return (entry: existing, result: FormEntryPutResult.tooLate);
+      }
+      if (!existing.isTest || !entry.isTest) {
         var summary = await txn.refGet(summaryRef);
         _setSummaryRef(summary, ref);
-        formSummaryApply(summary, entry.answers.v ?? const []);
-        summary.lastEntry.setValue(entry.created.v);
+        if (existing.isTest) {
+          formSummaryApply(summary, answers);
+          summary.lastEntry.v ??= existing.created.v;
+        } else if (entry.isTest) {
+          formSummaryApply(summary, before, sign: -1);
+        } else {
+          formSummaryReplace(summary, before: before, after: answers);
+        }
         txn.refSet(summaryRef, summary);
       }
+      entry.created.v = existing.created.v;
       txn.refSet(entryRef, entry);
-      return (entry: entry..path = entryRef.path, added: true);
+      return (
+        entry: entry..path = entryRef.path,
+        result: FormEntryPutResult.changed,
+      );
     });
+  }
+
+  /// Whether [before] and [after] answer the same questions the same way.
+  static bool _sameAnswers(
+    List<CvFormAnswer> before,
+    List<CvFormAnswer> after,
+  ) {
+    var beforeById = formAnswersById(before);
+    var afterById = formAnswersById(after);
+    return beforeById.length == afterById.length &&
+        afterById.entries.every(
+          (entry) => entry.value == beforeById[entry.key],
+        );
+  }
+
+  /// Whether the respondent of [entry] may no longer withdraw nor change it
+  /// at [now].
+  static bool _isWithdrawDelayOver(FsFormEntry entry, DateTime now) {
+    var created = entry.created.v?.toDateTime();
+    return created == null || now.difference(created) > formEntryWithdrawDelay;
   }
 
   static void _setSummaryRef(FsFormSummary summary, FormRef ref) {
@@ -336,9 +438,7 @@ class FormFirestoreDatabase {
         if (entry.uid.v != uid) {
           return FormEntryDeleteResult.notFound;
         }
-        var created = entry.created.v?.toDateTime();
-        if (created == null ||
-            now.difference(created) > formEntryWithdrawDelay) {
+        if (_isWithdrawDelayOver(entry, now)) {
           return FormEntryDeleteResult.tooLate;
         }
       }

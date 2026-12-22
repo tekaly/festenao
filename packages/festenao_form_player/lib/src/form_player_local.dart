@@ -258,6 +258,10 @@ class FormPlayerLocal {
   /// the store in step with the outcome ([FormPlayerSendStatus]). Never
   /// throws. A second call for the same entry while it is being sent gets
   /// the outcome of the first.
+  ///
+  /// Corrected too late to change the one stored before
+  /// ([FormPlayerTooLateException]), it is sent as a new entry: its
+  /// [FormPlayerPendingEntry.userTimestamp] is then the time of this send.
   Future<FormPlayerSendResult> send(
     FormPlayerApi api,
     FormPlayerPendingEntry entry,
@@ -275,8 +279,9 @@ class FormPlayerLocal {
 
   Future<FormPlayerSendResult> _send(
     FormPlayerApi api,
-    FormPlayerPendingEntry entry,
-  ) async {
+    FormPlayerPendingEntry entry, {
+    bool asNew = false,
+  }) async {
     await addPending(entry);
     FormPlayerSendResult outcome;
     try {
@@ -298,6 +303,12 @@ class FormPlayerLocal {
       outcome = FormPlayerSendResult(FormPlayerSendStatus.gone, error: e);
     } on FormPlayerClosedException catch (e) {
       outcome = FormPlayerSendResult(FormPlayerSendStatus.gone, error: e);
+    } on FormPlayerTooLateException catch (e) {
+      if (!asNew) {
+        entry.userTimestamp.v = DateTime.timestamp().toIso8601String();
+        return await _send(api, entry, asNew: true);
+      }
+      outcome = FormPlayerSendResult(FormPlayerSendStatus.failed, error: e);
     } catch (e) {
       outcome = FormPlayerSendResult(FormPlayerSendStatus.failed, error: e);
     }

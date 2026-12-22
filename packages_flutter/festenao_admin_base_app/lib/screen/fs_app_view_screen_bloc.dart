@@ -1,4 +1,5 @@
 import 'package:festenao_admin_base_app/firebase/firestore_database.dart';
+import 'package:festenao_common/api/festenao_api_client.dart';
 import 'package:festenao_common/festenao_firestore.dart';
 import 'package:tekartik_app_rx_bloc/auto_dispose_state_base_bloc.dart';
 import 'package:tkcms_common/tkcms_auth.dart';
@@ -39,6 +40,23 @@ abstract class FsAppBlocRawBase<T extends Object>
     }
     return globalFestenaoFirestoreDatabase.copyWithAppId(appIdOrDefault);
   }();
+
+  /// The api service changing the apps (their users), null when they are
+  /// written directly: no api, or a service account.
+  FestenaoApiService? get appApiServiceOrNull {
+    var identity = globalTkCmsFbIdentityBloc.state.valueOrNull?.identity;
+    return identity is TkCmsFbIdentityServiceAccount
+        ? null
+        : globalFestenaoApiServiceOrNull;
+  }
+
+  /// The api service changing the projects of the app viewed, null when they
+  /// are written directly: as [appApiServiceOrNull], and the ones of another
+  /// app than the api's, which only knows its own projects.
+  FestenaoApiService? get projectApiServiceOrNull =>
+      appIdOrDefault == globalFestenaoFirestoreDatabase.appId
+      ? appApiServiceOrNull
+      : null;
 
   /// App or project user helper
   CvCollectionReference<TkCmsFsUserAccess> appOrProjectUserAccessCollectionRef({

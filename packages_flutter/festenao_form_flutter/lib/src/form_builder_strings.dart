@@ -508,6 +508,13 @@ class FormBuilderStrings {
   String get deleteEntryConfirm =>
       _t('Delete this answer?', 'Supprimer cette réponse ?');
 
+  /// The deletion of an entry whose Google sheet is written on demand.
+  String get deleteEntrySheet => _t(
+    'Its row stays in the linked spreadsheet until you press "$sheetSync".',
+    'Sa ligne reste dans la feuille liée tant que vous ne touchez pas '
+        '« $sheetSync ».',
+  );
+
   /// An entry of a version of the form that is not the current one.
   String entryVersion(int? version) =>
       _t('Form version $version', 'Version $version du formulaire');

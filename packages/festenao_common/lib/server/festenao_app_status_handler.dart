@@ -14,15 +14,34 @@ const _alwaysServedCommands = {
 /// The commands served in read only besides the `get` and `list` ones.
 const _readCommands = {apiCommandEcho, apiCommandAuthMe};
 
+/// Whether each command of [festenaoAppStatusAddCommandDefs] only reads, by
+/// name.
+final _declaredCommands = <String, bool>{};
+
+/// Makes [festenaoAppStatusIsReadCommand] follow what the commands [defs]
+/// declare ([ApiCommandDef.readOnly]) and not their name: a handler calls it
+/// with its own commands (`form/entry_list` reads, its name does not say
+/// it). A command declared twice only reads when both say so.
+void festenaoAppStatusAddCommandDefs(Iterable<ApiCommandDef> defs) {
+  for (var def in defs) {
+    _declaredCommands[def.name] =
+        def.readOnly && (_declaredCommands[def.name] ?? true);
+  }
+}
+
 /// True when [command] only reads, so that it is served in read only
-/// ([FestenaoAppStatusMode.readOnly]): its last segment starts with `get` or
-/// `list` (`user-plan/get`, `entity/project/get-create-limit`,
-/// `custom-domain/list`), or it is one of the server's reading commands
-/// (timestamp, info, echo, auth/me).
+/// ([FestenaoAppStatusMode.readOnly]): it is one of the server's reading
+/// commands (timestamp, info, echo, auth/me), it is declared so
+/// ([festenaoAppStatusAddCommandDefs]) or, not declared, its last segment
+/// starts with `get` or `list` (`user-plan/get`,
+/// `entity/project/get-create-limit`, `custom-domain/list`).
 bool festenaoAppStatusIsReadCommand(String command) {
   if (_alwaysServedCommands.contains(command) ||
       _readCommands.contains(command)) {
     return true;
+  }
+  if (_declaredCommands[command] case var readOnly?) {
+    return readOnly;
   }
   var last = command.substring(command.lastIndexOf('/') + 1);
   return last.startsWith('get') || last.startsWith('list');

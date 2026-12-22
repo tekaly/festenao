@@ -156,6 +156,47 @@ void main() {
     },
   );
 
+  test('corrected too late: sent as a new entry, once', () async {
+    var times = <String?>[];
+    var stored = '2026-12-06T10:00:00.000Z';
+    var online = true;
+    late FormPlayerPendingEntry entry;
+    var api = _SendApi((formId) async {
+      times.add(entry.userTimestamp.v);
+      if (entry.userTimestamp.v == stored) {
+        throw FormPlayerTooLateException(projectId: 'p1', formId: formId);
+      }
+      return online ? _stored() : throw StateError('offline');
+    });
+    entry = _entry('f1');
+    expect((await local.send(api, entry)).status, FormPlayerSendStatus.stored);
+    expect(times, hasLength(2));
+    expect(times.first, stored);
+    expect(entry.userDateTime.isAfter(DateTime.utc(2026, 12, 7)), isTrue);
+    expect(await local.readPending(), isEmpty);
+
+    // The new entry not sent: kept with its own time.
+    online = false;
+    entry = _entry('f1');
+    expect((await local.send(api, entry)).status, FormPlayerSendStatus.failed);
+    var pending = (await local.readPending()).single;
+    expect(pending.userTimestamp.v, entry.userTimestamp.v);
+    expect(pending.userTimestamp.v, isNot(stored));
+
+    // Refused as too late again and again: given up, kept.
+    stored = '';
+    var always = _SendApi(
+      (formId) async =>
+          throw FormPlayerTooLateException(projectId: 'p1', formId: formId),
+    );
+    entry = _entry('f2');
+    expect(
+      (await local.send(always, entry)).status,
+      FormPlayerSendStatus.failed,
+    );
+    expect(always.sent, hasLength(2));
+  });
+
   test('the same entry sent twice at once: one send', () async {
     var answer = Completer<ApiFormAddEntryResult>();
     var api = _SendApi((_) => answer.future);

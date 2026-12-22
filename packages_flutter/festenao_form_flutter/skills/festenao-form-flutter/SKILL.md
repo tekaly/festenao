@@ -63,7 +63,9 @@ synced project database) and, for the answers, a `FormApiClient`.
 * Conditions ("show if") only look at earlier questions that have an
   answer (`formBuilderConditionSources`): pick the question, then its
   choices (or yes/no; none means any answer). Several conditions: any of
-  them shows the question.
+  them shows the question. A condition whose question or choice was deleted
+  is shown as broken and *OK* refused until it is fixed or removed, never
+  widened to any answer.
 * Preview: `showFormPreview(context, form)` plays the form in a dialog,
   nothing sent. `FormPlayerWidget(controller:, onSend:)` is the whole
   player (start, questions, send, thank you); `FormQuestionsWidget
@@ -72,7 +74,8 @@ synced project database) and, for the answers, a `FormApiClient`.
   `controller.entryAnswers`.
 * Answers: `FormResultsView(apiClient:, formId:, form:)` is the third tab
   of `FormScreen` when it has an api client; a writer of the project reads
-  them, test answers hidden behind a switch, an answer can be deleted.
+  them, test answers hidden behind a switch, an answer can be deleted (the
+  dialog says when the linked sheet keeps its row until written again).
   The answers are a lazy list (`tekartik_app_list_view_flutter`
   `SliverLazyList` under the summary), read from `form/entry_list` 100 at a
   time as it scrolls, so a form of thousands of answers shows them all:
@@ -89,13 +92,16 @@ synced project database) and, for the answers, a `FormApiClient`.
   answers.
   Its download button exports every non-test answer as csv
   (`getAllEntries`, `formResultsCsv`, UTF-8 with a BOM, a text starting
-  with `=`, `+`, `-`, `@` prefixed by `'`): a download on the web, a
+  with `=`, `+`, `-`, `@` prefixed by `'`, after a `;`, a tab or a line
+  break too, where other apps start a cell): a download on the web, a
   save dialog elsewhere (`saveFile:` replaces it in a test). Its
   `FormSheetView` card links a Google spreadsheet (the steps, the
   address to share with, the link, the tab, "add each new answer"),
   writes it again, changes or unlinks it, and shows the last write or
   its error; hidden when the server has no sheet export
   (`available` false, or a server older than the sheet commands).
+  Deleting a form from `FormScreen` unlinks its spreadsheet first (best
+  effort): a screen of yours calling `deleteForm` does it too.
   `openUri:` replaces the new browser tab of its Open button.
 * Texts: English and French from the locale of the app
   (`FormBuilderStrings.of(context)`); the player uses the language of the

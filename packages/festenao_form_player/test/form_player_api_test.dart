@@ -1,4 +1,5 @@
 import 'package:festenao_common/festenao_api.dart';
+import 'package:festenao_common/festenao_firestore.dart' show Timestamp;
 import 'package:festenao_common/festenao_sdb.dart';
 import 'package:festenao_common/firebase/firestore_database.dart';
 import 'package:festenao_common/test/festenao_test_server_test_runner.dart';
@@ -68,6 +69,43 @@ void main() {
       expect(first.isStored, isTrue);
       // Another respondent, another entry.
       expect((await send()).entryId.v, isNot(first.entryId.v));
+    });
+
+    test('sent again: the last answers, for a day', () async {
+      var formId = await addForm(newFormTestForm());
+      var uid = formPlayerNewRespondentId();
+      Future<ApiFormAddEntryResult> send(int seats) => api.addEntry(
+        projectId: projectId,
+        formId: formId,
+        uid: uid,
+        userTimestamp: DateTime.utc(2026, 7, 14, 10),
+        answers: newFormTestCarAnswers(seats: seats),
+      );
+      var entryId = (await send(3)).entryId.v!;
+      expect((await send(1)).entryId.v, entryId);
+      var firestore = testContext.ffContext.firestore;
+      var database = FormFirestoreDatabase(
+        firestore: firestore,
+        app: testContext.serverApp!.app,
+      );
+      var ref = database.entryRef(
+        FormRef(projectId: projectId, formId: formId),
+        entryId,
+      );
+      Future<int?> seats() async => (await ref.get(
+        firestore,
+      )).answers.v!.firstWhere((answer) => answer.id.v == 'seats').intValue.v;
+      expect(await seats(), 1);
+
+      // As if stored two days ago.
+      var entry = await ref.get(firestore);
+      entry.created.v = Timestamp.fromDateTime(
+        DateTime.timestamp().subtract(const Duration(days: 2)),
+      );
+      await ref.set(firestore, entry);
+      expect((await send(1)).entryId.v, entryId);
+      await expectLater(send(2), throwsA(isA<FormPlayerTooLateException>()));
+      expect(await seats(), 1);
     });
 
     test('a missing form, a draft: not found', () async {

@@ -2,7 +2,9 @@ import 'package:festenao_form/festenao_form.dart';
 import 'package:googleapis/sheets/v4.dart' show DetailedApiRequestError;
 import 'package:http/http.dart' as http;
 import 'package:tekartik_gsheet_api_utils/gsheet.dart';
-import 'package:timezone/data/latest_10y.dart' as tz_data;
+// Every zone: the shorter lists lack those that are links to another one
+// (Europe/Luxembourg, Indian/Reunion), whose times would be in UTC.
+import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import 'form_sheet.dart';

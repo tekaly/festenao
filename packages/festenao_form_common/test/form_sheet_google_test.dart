@@ -24,6 +24,21 @@ void main() {
         formSheetTimeText(summer, timeZone: 'America/New_York'),
         '2027-07-14 05:05:03',
       );
+      // Zones the tz database keeps as links to another one.
+      for (var (timeZone, expected) in [
+        ('Europe/Luxembourg', '2027-07-14 11:05:03'),
+        ('Europe/Monaco', '2027-07-14 11:05:03'),
+        ('Europe/Amsterdam', '2027-07-14 11:05:03'),
+        ('America/Guadeloupe', '2027-07-14 05:05:03'),
+        ('Indian/Reunion', '2027-07-14 13:05:03'),
+        ('Asia/Calcutta', '2027-07-14 14:35:03'),
+      ]) {
+        expect(
+          formSheetTimeText(summer, timeZone: timeZone),
+          expected,
+          reason: timeZone,
+        );
+      }
       // Unknown or none: UTC.
       expect(
         formSheetTimeText(summer, timeZone: 'Mars/Olympus'),

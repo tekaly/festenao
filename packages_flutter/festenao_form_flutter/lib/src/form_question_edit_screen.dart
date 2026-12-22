@@ -196,23 +196,20 @@ class _FormQuestionEditScreenState extends State<FormQuestionEditScreen> {
       formBuilderFillChoiceIds(question);
     }
 
-    // The conditions that name a question, with only what its type reads.
+    // The conditions, with only what the type of their question reads. A
+    // broken one is not repaired here: without what it looked for it would
+    // hold for any answer, and the question would show to everyone.
     var conditions = <CvFormQuestionCondition>[];
     for (var condition in _conditions) {
       var source = _source(condition);
       if (source == null) {
         continue;
       }
-      var choiceIds = [
-        for (var choiceId in condition.allChoiceIds)
-          if (source.choice(choiceId) != null) choiceId,
-      ];
+      var choiceIds = _knownChoiceIds(source, condition);
       conditions.add(
         CvFormQuestionCondition()
           ..questionId.v = source.id.v
-          ..choiceIds.setValue(
-            source.isChoice && choiceIds.isNotEmpty ? choiceIds : null,
-          )
+          ..choiceIds.setValue(choiceIds.isEmpty ? null : choiceIds)
           ..boolValue.setValue(
             source.type.v == formQuestionTypeBool
                 ? condition.boolValue.v
@@ -230,7 +227,36 @@ class _FormQuestionEditScreenState extends State<FormQuestionEditScreen> {
       _intMaxError,
       _intPresetsError,
       _choicesError,
+      ..._conditions.map(_conditionIssue),
     ].every((error) => error == null);
+  }
+
+  /// The choices of [condition] its question [source] has.
+  static List<String> _knownChoiceIds(
+    CvFormQuestion source,
+    CvFormQuestionCondition condition,
+  ) => [
+    if (source.isChoice)
+      for (var choiceId in condition.allChoiceIds)
+        if (source.choice(choiceId) != null) choiceId,
+  ];
+
+  /// Why [condition] no longer holds for any answer (`formIssueCondition*`):
+  /// its question is gone or placed after, or it has nothing left of what the
+  /// condition looks for. Null when it is fine.
+  String? _conditionIssue(CvFormQuestionCondition condition) {
+    var source = _source(condition);
+    if (source == null) {
+      return formIssueConditionQuestion;
+    }
+    var boolValue = condition.boolValue.v;
+    var isAnyAnswer = condition.allChoiceIds.isEmpty && boolValue == null;
+    if (isAnyAnswer ||
+        _knownChoiceIds(source, condition).isNotEmpty ||
+        (boolValue != null && source.type.v == formQuestionTypeBool)) {
+      return null;
+    }
+    return formIssueConditionChoice;
   }
 
   void _submit() {
@@ -668,6 +694,7 @@ class _FormQuestionEditScreenState extends State<FormQuestionEditScreen> {
     var strings = _strings;
     var source = _source(condition);
     var picked = condition.allChoiceIds;
+    var issue = _conditionIssue(condition);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -721,9 +748,8 @@ class _FormQuestionEditScreenState extends State<FormQuestionEditScreen> {
                     ];
                     condition
                       ..choiceId.clear()
-                      ..choiceIds.setValue(
-                        choiceIds.isEmpty ? null : choiceIds,
-                      );
+                      ..choiceIds.setValue(choiceIds.isEmpty ? null : choiceIds)
+                      ..boolValue.clear();
                   }),
                 ),
             ],
@@ -737,7 +763,10 @@ class _FormQuestionEditScreenState extends State<FormQuestionEditScreen> {
                   label: Text(value ? strings.yes : strings.no),
                   selected: condition.boolValue.v == value,
                   onSelected: (selected) => _touch(
-                    () => condition.boolValue.setValue(selected ? value : null),
+                    () => condition
+                      ..choiceId.clear()
+                      ..choiceIds.clear()
+                      ..boolValue.setValue(selected ? value : null),
                   ),
                 ),
             ],
@@ -748,6 +777,16 @@ class _FormQuestionEditScreenState extends State<FormQuestionEditScreen> {
             child: Text(
               strings.anyAnswer,
               style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        if (issue != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              strings.issue(issue),
+              key: ValueKey('form_condition_error_$index'),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: Theme.of(context).colorScheme.error),
             ),
           ),
       ],

@@ -36,6 +36,24 @@ CvFormDefinition _remarkForm({int version = 1}) => CvFormDefinition()
       ..text.v = 'Une remarque ?',
   ];
 
+/// A form of one choice.
+CvFormDefinition _rideForm() => CvFormDefinition()
+  ..name.v = 'Trajets'
+  ..status.v = formStatusOpen
+  ..version.v = 1
+  ..questions.v = [
+    CvFormQuestion()
+      ..id.v = 'transport'
+      ..type.v = formQuestionTypeChoice
+      ..text.v = 'Comment venez-vous ?'
+      ..choices.v = [
+        for (var id in ['Voiture', 'Train'])
+          CvFormQuestionChoice()
+            ..id.v = id
+            ..text.v = id,
+      ],
+  ];
+
 /// The same form, a required question added first (version 2).
 CvFormDefinition _remarkFormWithName() =>
     _remarkForm(version: 2)
@@ -65,6 +83,15 @@ class _FakeApi implements FormPlayerApi {
 
   /// The next sends that fail (the network).
   var failSends = 0;
+
+  /// The next sends stored whose answer is lost (the network).
+  var loseSends = 0;
+
+  /// The time of the entries that no longer change, when set.
+  DateTime? tooLate;
+
+  /// The choice of each entry stored, by its time.
+  final stored = <DateTime, String?>{};
 
   /// The reads wait for it, when set.
   Completer<void>? holdGets;
@@ -133,6 +160,14 @@ class _FakeApi implements FormPlayerApi {
       return ApiFormAddEntryResult()
         ..formVersion.v = form.version.v
         ..errors.v = checked.errors.values.map(formAnswerErrorToApi).toList();
+    }
+    if (userTimestamp == tooLate) {
+      throw FormPlayerTooLateException(projectId: projectId, formId: formId);
+    }
+    stored[userTimestamp] = checked.answers.firstOrNull?.choiceId.v;
+    if (loseSends > 0) {
+      loseSends--;
+      throw StateError('timeout');
     }
     return ApiFormAddEntryResult()
       ..entryId.v = 'e${sent.length}'
@@ -533,6 +568,72 @@ void main() {
       expect(find.textContaining('pas encore envoyées'), findsNothing);
       expect(api.sentAt, hasLength(2));
       expect(api.sentAt.last, api.sentAt.first);
+      expect(await local.readPending(), isEmpty);
+    });
+
+    testComponents('stored, its answer lost, corrected: one entry', (
+      tester,
+    ) async {
+      var api = _FakeApi()
+        ..forms['ride'] = _rideForm()
+        ..loseSends = 1;
+      await _pumpPage(tester, api, '/$_projectId/ride', local: local);
+      await _settle(tester);
+      Future<void> answer(String choice) async {
+        await tester.click(_radio(choice));
+        await tester.pump();
+        await tester.click(_button('Suivant'));
+        await tester.pump();
+        await tester.click(_button('Envoyer'));
+        await _settle(tester);
+      }
+
+      await tester.click(_button('Commencer'));
+      await tester.pump();
+      await answer('Voiture');
+      expect(find.textContaining('pas encore envoyées'), findsOneComponent);
+      expect(api.stored.values, ['Voiture']);
+
+      // Back to the question, corrected, sent again: the same entry.
+      await tester.click(_button('Retour'));
+      await tester.pump();
+      await answer('Train');
+      expect(find.textContaining('Merci'), findsOneComponent);
+      expect(api.stored.values, ['Train']);
+      expect(await local.readPending(), isEmpty);
+    });
+
+    testComponents('corrected too late: a new entry, its time kept', (
+      tester,
+    ) async {
+      var old = DateTime.utc(2026, 12, 6, 10);
+      var api = _FakeApi()
+        ..forms['remark'] = _remarkForm()
+        ..tooLate = old
+        ..loseSends = 1;
+      await local.addPending(
+        FormPlayerPendingEntry()
+          ..projectId.v = _projectId
+          ..formId.v = 'remark'
+          ..uid.v = _respondentId
+          ..userTimestamp.v = old.toIso8601String()
+          ..formVersion.v = 1
+          ..answers.v = [],
+      );
+      // Sent at the opening, as a new entry; its answer lost.
+      await _pumpPage(tester, api, '/$_projectId/remark', local: local);
+      await _settle(tester);
+      expect(find.textContaining('pas encore envoyées'), findsOneComponent);
+      expect(api.sentAt, hasLength(2));
+      expect(api.sentAt.first, old);
+
+      // Sent again from the page: that new entry.
+      await tester.click(_button('Envoyer'));
+      await _settle(tester);
+      expect(find.textContaining('Merci'), findsOneComponent);
+      expect(api.sentAt, hasLength(3));
+      expect(api.sentAt.last, api.sentAt[1]);
+      expect(api.stored, hasLength(1));
       expect(await local.readPending(), isEmpty);
     });
 

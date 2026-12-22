@@ -154,12 +154,13 @@ Future<void> main() async {
       newEntry(
         ref,
         uid: 'u1',
-        seats: 8,
+        seats: 2,
         created: now.add(const Duration(hours: 1)),
       ),
     );
     expect(again.id, first.id);
     expect(again.answers.v![2].intValue.v, 2);
+    expect(again.created.v, first.created.v);
     await database.addEntry(
       ref,
       newEntry(
@@ -247,6 +248,193 @@ Future<void> main() async {
       FormEntryDeleteResult.deleted,
     );
     expect((await database.getSummary(ref))!.entryCount.v, 1);
+  });
+
+  test('sent again with other answers: replaced for a day', () async {
+    var ref = const FormRef(projectId: 'p1', formId: 'corrected');
+    Future<FormEntryPutResult> put(
+      String uid,
+      int seats, {
+      Duration after = Duration.zero,
+    }) async => (await database.putEntry(
+      ref,
+      newEntry(ref, uid: uid, seats: seats, created: now.add(after)),
+    )).result;
+    Future<Map<String, Object?>> seats() async =>
+        (await database.getSummary(ref))!.questions.v!['seats']!.toMap();
+
+    expect(await put('u1', 3), FormEntryPutResult.added);
+    expect(await put('u1', 3), FormEntryPutResult.unchanged);
+    var hour = const Duration(hours: 1);
+    expect(await put('u1', 1, after: hour), FormEntryPutResult.changed);
+    var entry = (await database.getEntries(ref)).single;
+    expect(entry.answers.v![2].intValue.v, 1);
+    // Its first time: its place in the list, its day to withdraw it.
+    expect(entry.created.v!.toDateTime(isUtc: true), now);
+    expect((await database.getSummary(ref))!.entryCount.v, 1);
+    expect(await seats(), {
+      'answeredCount': 1,
+      'intSum': 1,
+      'intMin': 1,
+      'intMax': 1,
+    });
+
+    // Someone else at the same time: their own entry.
+    expect(await put('u2', 5), FormEntryPutResult.added);
+    expect(await put('u2', 6), FormEntryPutResult.changed);
+    var summary = (await database.getSummary(ref))!;
+    expect(summary.entryCount.v, 2);
+    expect(summary.questions.v!['name']!.toMap(), {'answeredCount': 2});
+    // The highest number was the one corrected: a new one replaces it.
+    expect(await seats(), {
+      'answeredCount': 2,
+      'intSum': 7,
+      'intMin': 1,
+      'intMax': 6,
+    });
+    expect((await database.rebuildSummary(ref)).toMap(), summary.toMap());
+
+    // A day later: the entry stored no longer changes, the same answers
+    // are still the same entry.
+    var day = formEntryWithdrawDelay;
+    var later = day + const Duration(seconds: 1);
+    expect(await put('u1', 2, after: day), FormEntryPutResult.changed);
+    expect(await put('u1', 4, after: later), FormEntryPutResult.tooLate);
+    expect(await put('u1', 2, after: later), FormEntryPutResult.unchanged);
+    expect((await seats())['intSum'], 8);
+
+    // Withdrawn, then sent again (a retry of the device): a new entry,
+    // counted once.
+    var id = formEntryId(uid: 'u1', userTimestamp: '2026-07-14T10:00:00.000Z');
+    expect(
+      await database.deleteEntry(ref, id, uid: 'u1', now: now.add(hour)),
+      FormEntryDeleteResult.deleted,
+    );
+    expect(await put('u1', 4, after: later), FormEntryPutResult.added);
+    expect((await database.getSummary(ref))!.entryCount.v, 2);
+    expect((await database.getEntries(ref)).length, 2);
+    expect((await seats())['intSum'], 10);
+  });
+
+  test('sent again: a question removed since is not a change', () async {
+    var ref = const FormRef(projectId: 'p1', formId: 'removed');
+    var form = newFormTestForm().toFormDefinition();
+    FsFormEntry entry(CvFormDefinition form, {int seats = 3}) =>
+        newEntry(ref, uid: 'u1')
+          ..answers.v = formValidateAnswers(
+            form,
+            newFormTestCarAnswers(seats: seats),
+          ).answers;
+    await database.putEntry(ref, entry(form), form: form);
+    form.questions.v!.removeWhere((question) => question.id.v == 'ok');
+    expect(
+      (await database.putEntry(ref, entry(form), form: form)).result,
+      FormEntryPutResult.unchanged,
+    );
+    expect(
+      (await database.getEntries(ref)).single.answers.v!.map((a) => a.id.v),
+      contains('ok'),
+    );
+    expect(
+      (await database.putEntry(ref, entry(form, seats: 4), form: form)).result,
+      FormEntryPutResult.changed,
+    );
+    var summary = (await database.getSummary(ref))!;
+    expect(summary.questions.v!.keys, isNot(contains('ok')));
+    expect(summary.questions.v!['seats']!.intSum.v, 4);
+  });
+
+  test('sent again: a test entry stays out of the summary', () async {
+    var ref = const FormRef(projectId: 'p1', formId: 'preview');
+    Future<FormEntryPutResult> put(int seats, {bool test = true}) async =>
+        (await database.putEntry(
+          ref,
+          newEntry(ref, uid: 'u1', seats: seats, test: test),
+        )).result;
+    expect(await put(1), FormEntryPutResult.added);
+    expect(await put(2), FormEntryPutResult.changed);
+    expect(await database.getSummary(ref), isNull);
+    // Sent for real with the same time: counted, once.
+    expect(await put(2, test: false), FormEntryPutResult.changed);
+    expect(await put(4, test: false), FormEntryPutResult.changed);
+    var summary = (await database.getSummary(ref))!;
+    expect(summary.entryCount.v, 1);
+    expect(summary.questions.v!['seats']!.intSum.v, 4);
+    expect(summary.lastEntry.v!.toDateTime(isUtc: true), now);
+  });
+
+  test('a project: there, missing, deleted', () async {
+    var doc = firestore.doc('app/test/project/there');
+    expect(await database.hasProject('there'), isFalse);
+    await doc.set({'name': 'There'});
+    expect(await database.hasProject('there'), isTrue);
+    await doc.update({'deleted': true});
+    expect(await database.hasProject('there'), isFalse);
+    await doc.update({'deleted': false});
+    expect(await database.hasProject('there'), isTrue);
+  });
+
+  test('summary: an entry corrected, the other bounds kept', () {
+    CvFormSummary summaryOf(List<int> seats) {
+      var summary = CvFormSummary();
+      for (var value in seats) {
+        formSummaryApply(summary, newFormTestCarAnswers(seats: value));
+      }
+      return summary;
+    }
+
+    Map<String, Object?> replaced(
+      List<int> seats,
+      List<CvFormAnswer> before,
+      List<CvFormAnswer> after, {
+      String questionId = 'seats',
+    }) {
+      var summary = summaryOf(seats);
+      formSummaryReplace(summary, before: before, after: after);
+      expect(summary.entryCount.v, seats.length);
+      return summary.questions.v![questionId]!.toMap();
+    }
+
+    // Another answer corrected: the number, a bound, stays known.
+    expect(
+      replaced(
+        [2, 6],
+        newFormTestCarAnswers(seats: 2),
+        newFormTestCarAnswers(name: 'Bob', seats: 2),
+      ),
+      {'answeredCount': 2, 'intSum': 8, 'intMin': 2, 'intMax': 6},
+    );
+    // The only number.
+    expect(
+      replaced([3], newFormTestCarAnswers(), newFormTestCarAnswers(seats: 1)),
+      {'answeredCount': 1, 'intSum': 1, 'intMin': 1, 'intMax': 1},
+    );
+    // The lowest one, now the highest: the lowest is unknown until a
+    // rebuild, as after a delete.
+    expect(
+      replaced(
+        [2, 6],
+        newFormTestCarAnswers(seats: 2),
+        newFormTestCarAnswers(seats: 8),
+      ),
+      {'answeredCount': 2, 'intSum': 14, 'intMax': 8},
+    );
+    // Another choice.
+    var bike = CvFormAnswer()
+      ..id.v = 'transport'
+      ..choiceId.v = 'bike';
+    expect(
+      replaced(
+        [2, 6],
+        newFormTestCarAnswers(seats: 2),
+        [bike],
+        questionId: 'transport',
+      ),
+      {
+        'answeredCount': 2,
+        'choiceCounts': {'car': 1, 'bike': 1},
+      },
+    );
   });
 
   test('summary: counts both ways', () {
