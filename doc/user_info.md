@@ -13,12 +13,25 @@ account instead of typing them.
   (`FestenaoEntityHandler.onGetUserInfoCommand`):
   - an app admin (`access/app/entity_id/<app>/user_access/<uid>` admin) reads
     any user;
-  - an admin of the entity reads only the users that have an access to it,
-    so that an entity admin cannot look up the email of an arbitrary account
-    (an unknown or foreign user gives the same `permission-denied`);
+  - an admin of the entity reads only the users that have an access to it (an
+    unknown or foreign user gives the same `permission-denied`) and, of them,
+    only the name and the email stored in that access: an admin can give an
+    access to any user id, without asking them, and that must not tell who
+    they are. `emailVerified` and `disabled` are not answered then;
+  - anyone with an access to the entity as its admin reads its own account;
   - a reader, a writer, a stranger or a signed out caller: refused.
   - `not-found` for an unknown user (app admin only), `invalid-argument` for
     a missing or empty `entityId` or `userId`.
+- What an access holds: the server stores the name and the email of the
+  account when its user joins (creates the entity, accepts an invite), and
+  when an app admin gives the access. Given by an admin of the entity by
+  email: that email only; by user id: nothing, the lists show the id.
+- The accesses created before the servers did so
+  (`FestenaoEntityHandlerOptions.accountStoredSince`, the end of 2026 by
+  default: `festenaoAccountStoredSinceDefault`) are still read from the
+  account. The date compared is the creation time of the document given by
+  Firestore: an admin of the entity can write anything in an access, but not
+  that.
 - Admin app: `AdminProjectUserEditScreen` shows *Fill from the account* under
   the user id when the secured api is there (`globalFestenaoApiServiceOrNull`),
   and fills an existing access missing its name or email when it opens

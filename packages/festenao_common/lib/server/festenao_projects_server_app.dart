@@ -7,6 +7,7 @@ import 'festeano_server_app.dart';
 import 'festeano_server_entity_handler.dart';
 import 'festenao_app_status_handler.dart';
 import 'festenao_email_invite_mailer.dart';
+import 'festenao_entity_purge.dart';
 import 'festenao_user_plan_handler.dart';
 
 /// Festenao server app with the projects: the project entity commands and
@@ -44,6 +45,11 @@ class FestenaoProjectsServerApp extends FestenaoServerApp {
   /// false by default: set at start, before the first request.
   bool projectRequireVerifiedEmail = false;
 
+  /// Since when the accesses to the projects hold the account of their user
+  /// ([FestenaoEntityHandlerOptions.accountStoredSince]): set at start,
+  /// before the first request.
+  DateTime? projectAccountStoredSince;
+
   /// The users' plans of the app (the create limits set by the app admins,
   /// the blocked users), none by default: once set at start, its commands
   /// are served and the commands of a blocked user refused.
@@ -67,6 +73,7 @@ class FestenaoProjectsServerApp extends FestenaoServerApp {
           true,
       emailInviteMailer: projectEmailInviteMailer,
       requireVerifiedEmail: projectRequireVerifiedEmail,
+      accountStoredSince: projectAccountStoredSince,
     ),
   );
 
@@ -119,6 +126,26 @@ class FestenaoProjectsServerApp extends FestenaoServerApp {
     quizzHandler,
     ...moduleApiHandlers,
   ];
+
+  /// Tells the [apiHandlers] keeping something about the entity
+  /// ([FestenaoEntityPurgeHandler]: the forms, the registrations...), so that
+  /// they delete it.
+  @override
+  Future<void> onEntityPurge({
+    required String app,
+    required String entityType,
+    required String entityId,
+  }) async {
+    for (var handler in apiHandlers) {
+      if (handler case FestenaoEntityPurgeHandler purgeHandler) {
+        await purgeHandler.onEntityPurge(
+          app: app,
+          entityType: entityType,
+          entityId: entityId,
+        );
+      }
+    }
+  }
 
   /// The commands of [FestenaoServerApp], then those of [apiHandlers] that
   /// declare theirs ([ApiCommandCatalogProvider]), in their order.

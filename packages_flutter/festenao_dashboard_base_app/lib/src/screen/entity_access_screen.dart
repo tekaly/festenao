@@ -28,6 +28,12 @@ class _Member {
   /// Its name, its email otherwise, its account id at least.
   String get label => name ?? email ?? id;
 
+  /// What [label] does not say already: its email, its account id.
+  String? get details {
+    var texts = {name, email, id}.nonNulls.skip(1);
+    return texts.isEmpty ? null : texts.join(' · ');
+  }
+
   bool get disabled => info?.disabled.v ?? false;
 
   AdminAccessRole get role => AdminAccessRole.of(access);
@@ -588,10 +594,7 @@ class _DashboardEntityAccessScreenState
       key: ValueKey('entity_access_${member.id}'),
       leading: FkAvatar(member.label, category: adminAccessCategory(member.id)),
       title: isMe ? '${member.label} (${intl.appAdminsYou})' : member.label,
-      subtitle: [
-        if (member.email case var email? when email != member.label) email,
-        member.id,
-      ].join(' · '),
+      subtitle: member.details,
       badges: [
         ...adminAccessBadges(intl, member.access),
         if (member.disabled)

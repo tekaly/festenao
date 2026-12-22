@@ -7,6 +7,7 @@ import 'package:tekartik_common_utils/common_utils_import.dart';
 import 'package:tkcms_common/tkcms_server.dart';
 
 import 'festeano_server_entity_handler.dart';
+import 'festenao_entity_purge.dart';
 import 'festenao_server_cms.dart';
 
 export 'festenao_server_cms.dart';
@@ -23,7 +24,8 @@ export 'festenao_server_cms.dart';
 /// ```
 ///
 /// see [handleCmsRequest] and the hooks it calls to customize a site.
-class FestenaoServerApp extends TkAppCmsServerAppBase {
+class FestenaoServerApp extends TkAppCmsServerAppBase
+    implements FestenaoEntityPurgeHandler {
   /// AMP command name.
   late String ampCommand;
 
@@ -115,11 +117,27 @@ class FestenaoServerApp extends TkAppCmsServerAppBase {
       firebaseContext: firebaseContext,
       flavorContext: appFlavorContext,
     );
-    await db.projectDb.purgeDeletedEntities();
+    await db.projectDb.purgeDeletedEntities(
+      beforePurge: (entityId) => onEntityPurge(
+        app: app,
+        entityType: db.projectDb.entityCollectionInfo.id,
+        entityId: entityId,
+      ),
+    );
     await db.projectDb.deleteOldInvites();
     await cronPurgeAppUsers();
     return ApiEmpty();
   }
+
+  /// Called before an entity of the server is purged, by the cron or by the
+  /// purge command: what is kept about it out of its document goes first.
+  /// Nothing by default.
+  @override
+  Future<void> onEntityPurge({
+    required String app,
+    required String entityType,
+    required String entityId,
+  }) async {}
 
   /// The projects of the app (purge and merge of its users).
   late final _projectAccess = FestenaoFirestoreDatabase(
@@ -143,6 +161,7 @@ class FestenaoServerApp extends TkAppCmsServerAppBase {
     await _projectAccess.moveUserAccesses(
       fromUserId: fromUserId,
       toUserId: toUserId,
+      account: await festenaoUserAccountOrNull(this, toUserId),
     );
   }
 

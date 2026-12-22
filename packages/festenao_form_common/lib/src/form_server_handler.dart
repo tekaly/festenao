@@ -122,8 +122,13 @@ class FormServerHandlerOptions {
 /// ([FormFirestoreDatabase]). The forms of a project that is missing or
 /// deleted are `not-found` for anyone. Add it to a server app's handlers
 /// (`moduleApiHandlers`), see [FormServerHandler.forProjectsServerApp].
+///
+/// The results of a project go with it, when it is purged ([onEntityPurge]).
 class FormServerHandler
-    implements FestenaoApiHandler, ApiCommandCatalogProvider {
+    implements
+        FestenaoApiHandler,
+        ApiCommandCatalogProvider,
+        FestenaoEntityPurgeHandler {
   /// The options.
   final FormServerHandlerOptions options;
 
@@ -177,6 +182,20 @@ class FormServerHandler
   /// The forms of an app it serves.
   FormFirestoreDatabase database(String app) => _databases[app] ??=
       FormFirestoreDatabase(firestore: options.firestore, app: app);
+
+  /// Deletes the results of the forms of a project about to be purged
+  /// ([FormFirestoreDatabase.purgeProject]).
+  @override
+  Future<void> onEntityPurge({
+    required String app,
+    required String entityType,
+    required String entityId,
+  }) async {
+    if (options.apps.contains(app) &&
+        entityType == fsProjectCollectionInfo.id) {
+      await database(app).purgeProject(entityId);
+    }
+  }
 
   @override
   List<ApiCommandDef> get commandDefs => [
@@ -749,6 +768,10 @@ class FormServerHandler
   /// Writes every entry of the form [ref] (the tests left out, the oldest
   /// first) to the tab of [sheet], then stores what was written. A failure
   /// is stored on the sheet and thrown as an api error.
+  ///
+  /// Written again when the entries changed meanwhile, or when a row was
+  /// added or the tab written by another call: a row could be missing, or
+  /// there twice.
   Future<FsFormSheet> _writeSheet(
     FormFirestoreDatabase database,
     FormRef ref,
@@ -761,35 +784,64 @@ class FormServerHandler
     try {
       info ??= await service.getSpreadsheet(spreadsheetId);
       var timeZone = info.timeZone;
-      var entries = [
-        for (var entry in await database.getEntries(ref))
-          if (!entry.isTest) entry,
-      ]..sort((a, b) => _createdOf(a).compareTo(_createdOf(b)));
-      var table = formExportTable(form, [
-        for (var entry in entries)
-          FormExportEntry(
-            time: entry.created.v?.toDateTime(),
-            answers: entry.answers.v ?? const [],
-          ),
-      ], formatTime: (time) => service.formatTime(time, timeZone: timeZone));
-      await service.writeTab(spreadsheetId, sheet.tab.v!, table.values);
-      var now = Timestamp.fromDateTime(_now);
-      return await database.updateSheet(ref, spreadsheetId, (sheet) {
-            sheet
-              ..title.setValue(info!.title)
-              ..timeZone.setValue(timeZone)
-              ..columns.v = formSheetColumnsFromExport(table.columns)
-              ..rowCount.v = table.rows.length
-              ..synced.v = now
-              ..error.clear()
-              ..errorTime.clear();
-          }) ??
-          sheet;
+      for (var count = 1; ; count++) {
+        var summary = await database.getSummary(ref);
+        var read = Timestamp.fromDateTime(_now);
+        var entries = [
+          for (var entry in await database.getEntries(ref))
+            if (!entry.isTest) entry,
+        ]..sort((a, b) => _createdOf(a).compareTo(_createdOf(b)));
+        var table = formExportTable(form, [
+          for (var entry in entries)
+            FormExportEntry(
+              time: entry.created.v?.toDateTime(),
+              answers: entry.answers.v ?? const [],
+            ),
+        ], formatTime: (time) => service.formatTime(time, timeZone: timeZone));
+        await service.writeTab(spreadsheetId, sheet.tab.v!, table.values);
+        var now = Timestamp.fromDateTime(_now);
+        var before = sheet;
+        var crossed = false;
+        var written = await database.updateSheet(ref, spreadsheetId, (sheet) {
+          crossed =
+              sheet.rowCount.v != before.rowCount.v ||
+              sheet.writeCount.v != before.writeCount.v;
+          sheet
+            ..title.setValue(info!.title)
+            ..timeZone.setValue(timeZone)
+            ..columns.v = formSheetColumnsFromExport(table.columns)
+            ..rowCount.v = table.rows.length
+            ..synced.v = now
+            ..writeCount.v = (sheet.writeCount.v ?? 0) + 1
+            ..read.v = read
+            ..error.clear()
+            ..errorTime.clear();
+        });
+        if (written == null) {
+          // Unlinked, or linked to another spreadsheet, meanwhile.
+          return sheet;
+        }
+        if (count >= _sheetWriteMax ||
+            (!crossed &&
+                _sameSummary(summary, await database.getSummary(ref)))) {
+          return written;
+        }
+        sheet = written;
+      }
     } catch (e) {
       await _storeSheetError(database, ref, spreadsheetId, e);
       await _sheetError(e);
     }
   }
+
+  /// How many times in a row the whole tab is written at most: when entries
+  /// keep coming, those added meanwhile write it again ([_addToSheet]).
+  static const _sheetWriteMax = 3;
+
+  /// Whether no entry was added, changed or deleted between two reads of the
+  /// summary.
+  static bool _sameSummary(FsFormSummary? before, FsFormSummary? after) =>
+      cvValuesAreEqual(before?.toMap(), after?.toMap());
 
   static Timestamp _createdOf(FsFormEntry entry) =>
       entry.created.v ?? Timestamp(0, 0);
@@ -865,20 +917,48 @@ class FormServerHandler
     }
   });
 
-  /// Adds the new [entry] to the sheet of the form [ref] when it takes each
-  /// entry ([_onAutoSheet]): a row at the end of its tab when the columns
-  /// written are still those of [form], the whole tab written again
-  /// otherwise (or after a failure).
+  /// Adds the new [entry], just stored, to the sheet of the form [ref] when
+  /// it takes each entry ([_onAutoSheet]): a row at the end of its tab when
+  /// the columns written are still those of [form], the whole tab written
+  /// again otherwise (or after a failure, or when it was written meanwhile).
   Future<void> _addToSheet(
     FormFirestoreDatabase database,
     FormRef ref,
     CvFormDefinition form,
     FsFormEntry entry,
-  ) => _onAutoSheet(database, ref, (service, sheet) async {
+  ) {
+    var stored = Timestamp.fromDateTime(_now);
+    return _onAutoSheet(
+      database,
+      ref,
+      (service, sheet) =>
+          _addRow(database, ref, form, entry, service, sheet, stored: stored),
+    );
+  }
+
+  /// [_addToSheet] on [sheet], the [entry] being in the database at [stored]
+  /// (since its `created` at the earliest).
+  Future<void> _addRow(
+    FormFirestoreDatabase database,
+    FormRef ref,
+    CvFormDefinition form,
+    FsFormEntry entry,
+    FormSheetService service,
+    FsFormSheet sheet, {
+    required Timestamp stored,
+  }) async {
     var spreadsheetId = sheet.spreadsheetId.v!;
     var columns = sheet.columnList;
     var answers = entry.answers.v ?? const <CvFormAnswer>[];
-    if (sheet.error.v != null || !_columnsFit(columns, form, answers)) {
+    // The whole tab written since the entry came: it has the row already,
+    // or, read while the entry was being stored, maybe not.
+    var read = sheet.read.v;
+    if (sheet.error.v == null && read != null && read.compareTo(stored) > 0) {
+      return;
+    }
+    if (sheet.error.v != null ||
+        !_columnsFit(columns, form, answers) ||
+        (read != null && read.compareTo(_createdOf(entry)) > 0)) {
       await _writeSheet(database, ref, sheet, form: form);
       return;
     }
@@ -904,12 +984,18 @@ class FormServerHandler
       await _storeSheetError(database, ref, spreadsheetId, e);
       return;
     }
-    await database.updateSheet(ref, spreadsheetId, (sheet) {
-      sheet
-        ..rowCount.v = (sheet.rowCount.v ?? 0) + 1
+    var crossed = false;
+    var written = await database.updateSheet(ref, spreadsheetId, (current) {
+      crossed = current.writeCount.v != sheet.writeCount.v;
+      current
+        ..rowCount.v = (current.rowCount.v ?? 0) + 1
         ..synced.v = Timestamp.fromDateTime(_now);
     });
-  });
+    if (crossed && written != null) {
+      // The whole tab written while the row was added: lost, or twice.
+      await _writeSheet(database, ref, written, form: form);
+    }
+  }
 
   /// Whether a row of [answers] fits the [columns] written: they start
   /// with the columns of [form] as they are now, and hold every question

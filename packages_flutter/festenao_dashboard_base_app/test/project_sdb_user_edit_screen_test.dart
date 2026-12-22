@@ -30,7 +30,11 @@ void main() {
       );
 
   setUpAll(() async {
-    context = await initFestenaoTestServerContextAllMemory();
+    // The access of the member is from before the accounts were stored in
+    // them: its admin still reads its account.
+    context = await initFestenaoTestServerContextAllMemory(
+      accountStoredSince: DateTime.utc(2100),
+    );
     entityId = (await context.projectApiClient.createEntity(
       entity: FsProject()..name.v = 'Fill test',
     )).id;

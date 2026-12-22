@@ -158,10 +158,12 @@ void main() {
     tester,
   ) async {
     var intl = await open(tester);
-    // The name of the project read, the owner, the reader from its account.
+    // The name of the project read, the owner, the reader whose access says
+    // no name: its account is not told, its id is.
     expect(find.text('Tekartik blog'), findsOneWidget);
     expect(find.text('Owner (${intl.appAdminsYou})'), findsOneWidget);
-    expect(find.text('Rita Reader'), findsOneWidget);
+    expect(find.text('Rita Reader'), findsNothing);
+    expect(find.text(readerId), findsOneWidget);
     expect(find.text(intl.appAdminsNone), findsOneWidget);
 
     // An email with an account: given the role right away.
@@ -169,7 +171,8 @@ void main() {
     var editor = await accessOf(tester, editorId);
     expect(editor!.isWrite, isTrue);
     expect(editor.isAdmin, isFalse);
-    expect(find.text('Eddy Editor'), findsOneWidget);
+    expect(find.text('Eddy Editor'), findsNothing);
+    expect(find.text(editorEmail), findsOneWidget);
 
     // An account id: confirmed (not readable by a project admin before),
     // then an admin.
@@ -186,7 +189,8 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, intl.entityAccessGive));
     await settle(tester);
     expect((await accessOf(tester, byIdUserId))!.isAdmin, isTrue);
-    expect(find.text('Ida Byid'), findsOneWidget);
+    expect(find.text('Ida Byid'), findsNothing);
+    expect(find.text(byIdUserId), findsOneWidget);
 
     // An unknown id: nothing given.
     await add(tester, intl, 'no_such_user', AdminAccessRole.reader);
@@ -200,13 +204,13 @@ void main() {
     expect((await accessOf(tester, readerId))!.isWrite, isTrue);
     await menu(tester, editorId, intl.entityAccessRemove);
     expect(
-      find.text(intl.entityAccessRemoveConfirm('Eddy Editor')),
+      find.text(intl.entityAccessRemoveConfirm(editorEmail)),
       findsOneWidget,
     );
     await tester.tap(find.widgetWithText(TextButton, intl.entityAccessRemove));
     await settle(tester);
     expect(await accessOf(tester, editorId), isNull);
-    expect(find.text('Eddy Editor'), findsNothing);
+    expect(find.text(editorEmail), findsNothing);
   });
 
   testWidgets('an email without an account given its access at sign in', (

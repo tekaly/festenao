@@ -248,7 +248,7 @@ void main() {
     );
     var warning = find.text(
       intl.accessExisting(
-        'Known User',
+        email,
         '${AdminAccessRole.admin.label(intl)} · volunteer',
       ),
     );

@@ -217,16 +217,17 @@ void testFestenaoSetUserAccessGroup(
     expect(access.name.v, isNull);
     expect(access.email.v, memberEmail);
 
-    // Made an admin by id, a member now: its name known, then removed.
+    // Made an admin by id: its email kept, its name still not told.
     result = await set(
       userId: memberUserId,
       userAccess: TkCmsCvUserAccess()..grantAdminAccess(),
     );
     expect(result.isAdmin, isTrue);
-    expect(result.name.v, 'Léa Moreau');
+    expect(result.name.v, isNull);
+    expect(result.email.v, memberEmail);
     access = (await accessOf(memberUserId))!;
     expect(access.isAdmin, isTrue);
-    expect(access.name.v, 'Léa Moreau');
+    expect(access.name.v, isNull);
     expect(access.email.v, memberEmail);
     result = await set(userId: memberUserId, userAccess: TkCmsCvUserAccess());
     expect(result.isRead, isFalse);
@@ -284,7 +285,16 @@ void testFestenaoSetUserAccessGroup(
     var access = (await accessOf(strangerUserId))!;
     expect(access.name.v, isNull);
     expect(access.email.v, isNull);
+    // Nor by changing it, now that it has one.
+    result = await set(userId: strangerUserId, userAccess: write());
+    expect(result.name.v, isNull);
+    expect(result.email.v, isNull);
+    access = (await accessOf(strangerUserId))!;
+    expect(access.name.v, isNull);
+    expect(access.email.v, isNull);
     result = await set(userId: strangerUserId, userAccess: TkCmsCvUserAccess());
+    expect(result.name.v, isNull);
+    expect(result.email.v, isNull);
     expect(await accessOf(strangerUserId), isNull);
     // A removal of no access tells nothing either.
     result = await set(userId: strangerUserId, userAccess: TkCmsCvUserAccess());
@@ -370,7 +380,8 @@ void testFestenaoSetUserAccessGroup(
       );
       expect(result.existing.v, isTrue);
       expect(result.userId.v, memberUserId);
-      expect(result.name.v, 'Léa Moreau');
+      // The email it was added by, kept in its access.
+      expect(result.name.v, isNull);
       expect(result.email.v, memberEmail);
       expect(result.isAdmin, isTrue);
       expect(result.roles, ['volunteer']);

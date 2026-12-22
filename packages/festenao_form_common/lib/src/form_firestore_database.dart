@@ -7,6 +7,7 @@ import 'package:tekaly_sdb_synced/synced_sdb_firestore.dart'
     show SyncedSourceFirestore;
 import 'package:tekaly_sdb_synced/synced_sdb_internals.dart'
     show SyncedDataSourceRef, SyncedDataSourceRefExt;
+import 'package:tekartik_firebase_firestore/utils/copy_utils.dart';
 
 import 'form_constants.dart';
 import 'form_fs_models.dart';
@@ -472,6 +473,28 @@ class FormFirestoreDatabase {
       query = query.limit(limit);
     }
     return await query.get(firestore);
+  }
+
+  /// Deletes what is kept about the forms of the project [projectId], whose
+  /// purge it is (`FormServerHandler.onEntityPurge`): the entries (the test
+  /// ones too), the summaries, the sheets and the links of their
+  /// spreadsheets, which are left as they are. The reports stay, for the
+  /// admins of the app: a form reported could be made to disappear with its
+  /// project.
+  ///
+  /// The forms of a missing or deleted project take no entry
+  /// ([hasProject]): nothing comes meanwhile.
+  Future<void> purgeProject(String projectId) async {
+    var links = CvDocumentReference<CvFirestoreDocument>('app/$app')
+        .collection<FsFormSpreadsheetLink>(formSpreadsheetLinkCollectionId)
+        .query()
+        .where(FsFormSpreadsheetLink().projectId.name, isEqualTo: projectId);
+    for (var link in await links.get(firestore)) {
+      await link.ref.delete(firestore);
+    }
+    await firestore
+        .doc('app/$app/$formResultCollectionId/$projectId')
+        .recursiveDelete(firestore);
   }
 
   /// The summary of a form, null before its first entry.

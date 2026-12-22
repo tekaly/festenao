@@ -216,9 +216,13 @@ const memoryStrangerCredentials = TkCmsEmailPasswordCredentials(
 
 /// Init all in memory; its projects need a verified email to be created,
 /// joined or their invites accepted when [requireVerifiedEmail]
-/// ([FestenaoProjectsServerApp.projectRequireVerifiedEmail]).
+/// ([FestenaoProjectsServerApp.projectRequireVerifiedEmail]). The accesses
+/// hold the account of their user from the start, or since
+/// [accountStoredSince]
+/// ([FestenaoProjectsServerApp.projectAccountStoredSince]).
 Future<FestenaoTestServerContext> initFestenaoTestServerContextAllMemory({
   bool requireVerifiedEmail = false,
+  DateTime? accountStoredSince,
 }) async {
   var ffServicesContext = initFirebaseServicesLocalMemory(
     projectId: 'festenao_test_memory',
@@ -239,6 +243,8 @@ Future<FestenaoTestServerContext> initFestenaoTestServerContextAllMemory({
     ),
   );
   ffServerApp.projectRequireVerifiedEmail = requireVerifiedEmail;
+  ffServerApp.projectAccountStoredSince =
+      accountStoredSince ?? DateTime.utc(2020);
   ffServerApp.initFunctions();
   //var httpServer = await ff.serveHttp();
   //var ffServer = FfServerHttp(httpServer);

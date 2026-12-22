@@ -14,6 +14,32 @@ const _limitedApp = 'limited_app_no_plan';
 
 const _timeout = Timeout(Duration(seconds: 60));
 
+/// Records the purges it is told of, the entity still there.
+class _PurgeHandler implements FestenaoApiHandler, FestenaoEntityPurgeHandler {
+  final TkCmsFirestoreDatabaseServiceEntityAccess<FsProject> projectDb;
+  final purged = <String>[];
+  var failing = false;
+
+  _PurgeHandler(this.projectDb);
+
+  @override
+  Future<ApiResult?> onCommandOrNull(ApiRequest apiRequest) async => null;
+
+  @override
+  Future<void> onEntityPurge({
+    required String app,
+    required String entityType,
+    required String entityId,
+  }) async {
+    if (failing) {
+      throw StateError('failing');
+    }
+    var entity = await projectDb.fsEntityRef(entityId).get(projectDb.firestore);
+    expect(entity.exists, isTrue);
+    purged.add('$app/$entityType/$entityId');
+  }
+}
+
 /// Regressions of the entity handler (level 12 review).
 void main() {
   late FestenaoTestServerContext context;
@@ -272,22 +298,210 @@ void main() {
       fsUserAccess: TkCmsFsUserAccess.superAdmin(),
     );
 
-    // A super admin of the app joins another one as such.
+    // A super admin of the app as such in its own app, not in another one.
     await appDb.setEntityUserAccess(
       entityId: app,
       userId: adminId,
       userAccess: TkCmsFsUserAccess.superAdmin(),
     );
     await appClient.joinEntity(
-      entityId: 'join_other_app',
+      entityId: app,
       fsUserAccess: TkCmsFsUserAccess.superAdmin(),
+    );
+    await expectLater(
+      appClient.joinEntity(
+        entityId: 'join_other_app',
+        fsUserAccess: TkCmsFsUserAccess.superAdmin(),
+      ),
+      denied,
     );
     expect(
       (await appDb
               .fsEntityUserAccessRef('join_other_app', adminId)
               .get(firestore))
-          .hasSuperAdminRole,
+          .exists,
+      isFalse,
+    );
+  }, timeout: _timeout);
+
+  test('the admins of an app manage that one only', () async {
+    var appDb = context.fsDatabase.appDb;
+    var firestore = context.fsDatabase.firestore;
+    var app = context.fsDatabase.app;
+    var handler = FestenaoEntityHandler<TkCmsFsApp>(
+      app: serverApp,
+      entityAccess: appDb,
+    );
+    serverApp.moduleApiHandlers.add(handler);
+    var appClient = FestenaoApiFsEntityClient<TkCmsFsApp>(
+      apiService: context.apiService,
+      entityAccess: appDb,
+    );
+    const other = 'managed_other_app';
+    var memberId = await festenaoLocalAuthSignInVerified(
+      context,
+      'apps.member@test.local',
+    );
+    var otherAdminId = await festenaoLocalAuthSignInVerified(
+      context,
+      'apps.other@test.local',
+    );
+    var adminId = await festenaoLocalAuthSignInVerified(
+      context,
+      'apps.main@test.local',
+    );
+    await appDb.setEntityUserAccess(
+      entityId: app,
+      userId: adminId,
+      userAccess: TkCmsFsUserAccess.superAdmin(),
+    );
+    await appDb.setEntityUserAccess(
+      entityId: other,
+      userId: otherAdminId,
+      userAccess: TkCmsFsUserAccess.admin(),
+    );
+    TkCmsCvUserAccess reader() => TkCmsCvUserAccess()
+      ..read.v = true
+      ..fixAccess();
+
+    // The other app has its admins, and no document yet: not created by
+    // someone else, who would become one of them.
+    await expectLater(
+      appClient.createEntity(
+        entityId: other,
+        entity: TkCmsFsApp()..name.v = other,
+      ),
+      denied,
+    );
+    await appDb.fsEntityRef(other).set(firestore, TkCmsFsApp()..name.v = other);
+
+    // A super admin of the app of the server: its own app, not the other.
+    await appClient.setEntityUserAccess(
+      entityId: app,
+      userId: memberId,
+      userAccess: reader(),
+    );
+    for (var call in <Future<Object?> Function()>[
+      () => appClient.setEntityUserAccess(
+        entityId: other,
+        userId: memberId,
+        userAccess: reader(),
+      ),
+      () => appClient.getEntityUserInfo(entityId: other, userId: otherAdminId),
+      () => appClient.deleteEntity(entityId: other),
+      () => handler.requireUserAccess(entityId: other, userId: adminId),
+    ]) {
+      await expectLater(call(), denied);
+    }
+    await expectLater(
+      appClient.createEntityInvite(
+        entityId: other,
+        fsUserAccess: TkCmsFsUserAccess()..read.v = true,
+      ),
+      throwsA(isA<ApiException>()),
+    );
+
+    // The admin of the other app manages it.
+    await festenaoLocalAuthSignInVerified(context, 'apps.other@test.local');
+    await appClient.setEntityUserAccess(
+      entityId: other,
+      userId: memberId,
+      userAccess: reader(),
+    );
+    expect(
+      (await appDb.fsEntityUserAccessRef(other, memberId).get(firestore))
+          .isRead,
       isTrue,
     );
+
+    // A new app, that nobody manages, is created as before.
+    await festenaoLocalAuthSignInVerified(context, 'apps.main@test.local');
+    await appClient.createEntity(
+      entityId: 'managed_new_app',
+      entity: TkCmsFsApp()..name.v = 'New',
+    );
+  }, timeout: _timeout);
+
+  test('what keeps data about a project is told of its purge', () async {
+    var purge = _PurgeHandler(context.fsDatabase.projectDb);
+    serverApp.moduleApiHandlers.add(purge);
+    addTearDown(() => serverApp.moduleApiHandlers.remove(purge));
+    var app = context.fsDatabase.app;
+    await festenaoLocalAuthSignInVerified(context, 'purge.owner@test.local');
+
+    // By its admin.
+    var first = await create('Purged by hand');
+    await expectLater(
+      client.purgeEntity(entityId: first),
+      throwsA(isA<ApiException>()),
+    );
+    expect(purge.purged, isEmpty, reason: 'not deleted: not purged');
+    await client.deleteEntity(entityId: first);
+    await client.purgeEntity(entityId: first);
+    expect(purge.purged, ['$app/project/$first']);
+
+    // By the cron: a day after its deletion, not before.
+    var second = await create('Purged by the cron');
+    await client.deleteEntity(entityId: second);
+    await serverApp.onCronCommand(ApiRequest(command: 'cron'));
+    expect(purge.purged, hasLength(1));
+    var firestore = context.fsDatabase.firestore;
+    var ref = context.fsDatabase.projectDb.fsEntityRef(second);
+    await ref.update(
+      firestore,
+      FsProject()
+        ..deletedTimestamp.v = Timestamp.fromDateTime(
+          DateTime.now().subtract(const Duration(days: 40)),
+        ),
+    );
+    // One that fails stops the purge, done by the next one.
+    purge.failing = true;
+    try {
+      await serverApp.onCronCommand(ApiRequest(command: 'cron'));
+    } catch (_) {}
+    expect((await ref.get(firestore)).exists, isTrue);
+    purge.failing = false;
+    await serverApp.onCronCommand(ApiRequest(command: 'cron'));
+    expect(purge.purged, ['$app/project/$first', '$app/project/$second']);
+    expect((await ref.get(firestore)).exists, isFalse);
+  }, timeout: _timeout);
+
+  test('an access from before the accounts were stored in them', () async {
+    const app = 'account_before_app';
+    // The accounts stored later than now: every access is from before.
+    serverApp.addAppProjectHandler(
+      app,
+      options: FestenaoEntityHandlerOptions(
+        accountStoredSince: DateTime.now().add(const Duration(days: 1)),
+      ),
+    );
+    var beforeClient = FestenaoApiFsEntityClient<FsProject>(
+      apiService: FestenaoApiService(
+        callableApi: context.apiService.callableApi,
+        httpClientFactory: httpClientFactoryMemory,
+        app: app,
+      ),
+      entityAccess: context.fsDatabase.copyWithAppId(app).projectDb,
+    );
+    var memberId = await festenaoLocalAuthSignInVerified(
+      context,
+      'before.member@test.local',
+    );
+    await festenaoLocalAuthSignInVerified(context, 'before.owner@test.local');
+    var projectId = (await beforeClient.createEntity(
+      entity: FsProject()..name.v = 'Before',
+    )).id;
+    await beforeClient.setEntityUserAccess(
+      entityId: projectId,
+      userId: memberId,
+      userAccess: TkCmsCvUserAccess()
+        ..read.v = true
+        ..fixAccess(),
+    );
+    var info = await beforeClient.getEntityUserInfo(
+      entityId: projectId,
+      userId: memberId,
+    );
+    expect(info.email.v, 'before.member@test.local');
   }, timeout: _timeout);
 }

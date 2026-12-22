@@ -188,27 +188,59 @@ void testFestenaoUserInfoGroup(
     }
   });
 
-  test('an entity admin reads a member', () async {
+  test('an entity admin reads what the access of a member holds', () async {
     await signInOwner();
+    // Given an access by its user id: nothing tells who it is.
     var info = await getInfo(memberUserId);
     expect(info.userId.v, memberUserId);
-    expect(info.name.v, 'Camille Martin');
-    expect(info.email.v, memberEmail);
-    expect(info.emailVerified.v, isTrue);
-    expect(info.disabled.v, isFalse);
+    expect(info.name.v, isNull);
+    expect(info.email.v, isNull);
+    expect(info.emailVerified.v, isNull);
+    expect(info.disabled.v, isNull);
     expect(info.hasAccess.v, isTrue);
 
-    // A reader is a member too, its email is not verified.
+    // What its access holds, typed by an admin or stored when it joined.
+    var docApiService = apiService.docApiService;
+    var accessRef = fsDatabase.projectDb
+        .fsEntityUserAccessRef(entityId, readerUserId)
+        .cast<TkCmsEditedFsUserAccess>();
+    await docApiService.cvSetDoc(
+      accessRef.cv()
+        ..read.v = true
+        ..fixAccess()
+        ..name.v = 'Hugo'
+        ..email.v = 'hugo@typed.local',
+    );
     info = await getInfo(readerUserId);
-    expect(info.name.v, 'Hugo Bernard');
-    expect(info.email.v, readerEmail);
-    expect(info.emailVerified.v, isFalse);
+    expect(info.name.v, 'Hugo');
+    expect(info.email.v, 'hugo@typed.local');
+    expect(info.emailVerified.v, isNull);
     expect(info.hasAccess.v, isTrue);
 
-    // And the admin itself.
+    // And the admin itself: its account.
     info = await getInfo(ownerUserId);
     expect(info.email.v, context.clientContext.credentials!.email);
+    expect(info.emailVerified.v, isNotNull);
     expect(info.hasAccess.v, isTrue);
+  }, skip: skip);
+
+  test('who joins is known by the admins of the entity', () async {
+    await signInOwner();
+    var inviteId = await client.createEntityInvite(
+      entityId: entityId,
+      fsUserAccess: TkCmsFsUserAccess()..read.v = true,
+    );
+    await signIn(strangerEmail);
+    await client.acceptEntityInvite(entityId: entityId, inviteId: inviteId);
+    await signInOwner();
+    var info = await getInfo(strangerUserId);
+    expect(info.name.v, 'Inès Dubois');
+    expect(info.email.v, strangerEmail);
+    await client.setEntityUserAccess(
+      entityId: entityId,
+      userId: strangerUserId,
+      userAccess: TkCmsCvUserAccess(),
+    );
   }, skip: skip);
 
   test('an entity admin does not read a user without access', () async {
@@ -256,6 +288,8 @@ void testFestenaoUserInfoGroup(
       var info = await getInfo(memberUserId);
       expect(info.name.v, 'Camille Martin');
       expect(info.email.v, memberEmail);
+      expect(info.emailVerified.v, isTrue);
+      expect(info.disabled.v, isFalse);
       expect(info.hasAccess.v, isTrue);
 
       // Itself, without access to the entity.

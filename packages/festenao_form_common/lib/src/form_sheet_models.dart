@@ -95,8 +95,23 @@ class FsFormSheet extends CvFirestoreDocumentBase with FormSheetMixin {
   /// When [error] happened.
   final errorTime = CvField<Timestamp>('errorTime');
 
+  /// How many times the whole tab was written: an entry whose row was added
+  /// while it was may have lost it, or have it twice.
+  final writeCount = CvField<int>('writeCount');
+
+  /// When the entries of the last write of the whole tab were read: an entry
+  /// stored before is in it.
+  final read = CvField<Timestamp>('read');
+
   @override
-  CvFields get fields => [...formSheetFields, linked, synced, errorTime];
+  CvFields get fields => [
+    ...formSheetFields,
+    linked,
+    synced,
+    errorTime,
+    writeCount,
+    read,
+  ];
 }
 
 /// A sheet in the api: [FsFormSheet], its times as ISO 8601.

@@ -3,6 +3,7 @@ import 'package:festenao_common/api/festenao_api_user_plan.dart';
 import 'package:festenao_common/create_rights.dart';
 import 'package:festenao_common/festenao_firestore.dart';
 import 'package:festenao_common/server/festenao_email_invite_mailer.dart';
+import 'package:festenao_common/server/festenao_entity_purge.dart';
 import 'package:tekartik_common_utils/common_utils_import.dart';
 import 'package:tekartik_firebase_firestore/utils/json_utils.dart';
 import 'package:tkcms_common/tkcms_auth.dart';
@@ -31,12 +32,36 @@ typedef FestenaoEntityJoinCheck =
 /// still applies).
 typedef FestenaoEntityCreateLimit = int? Function();
 
+/// The default of [FestenaoEntityHandlerOptions.accountStoredSince]: the
+/// servers store the accounts since the end of 2026.
+final festenaoAccountStoredSinceDefault = DateTime.utc(2027);
+
+/// The name and the email of the account of [userId], null when it has none
+/// or when it cannot be read: a user joins without it.
+Future<TkCmsUserAccount?> festenaoUserAccountOrNull(
+  TkCmsServerAppV2 app,
+  String userId,
+) async {
+  try {
+    var user = await app.firebaseContext.authOrNull?.getUser(userId);
+    return user == null
+        ? null
+        : TkCmsUserAccount(name: user.displayName, email: user.email);
+  } catch (e) {
+    // ignore: avoid_print
+    print('account of $userId not read: $e');
+    return null;
+  }
+}
+
 /// Options for entity handler.
 class FestenaoEntityHandlerOptions {
   /// Creates a new [FestenaoEntityHandlerOptions] with optional
   /// [customIdGenerator], [setPublicCheck] and [joinCheck].
   const FestenaoEntityHandlerOptions({
+    @Deprecated('Not used: the festenao client always sends an id')
     this.customIdGenerator,
+    this.accountStoredSince,
     this.setPublicCheck,
     this.emailInviteMailer,
     this.joinCheck,
@@ -62,7 +87,15 @@ class FestenaoEntityHandlerOptions {
   /// Custom ID generator function, for a create request without an id (the
   /// festenao client, `FestenaoApiFsEntityClient.createEntity`, chooses one,
   /// to create a single entity when it sends the request again).
+  @Deprecated('Not used: the festenao client always sends an id')
   final String Function()? customIdGenerator;
+
+  /// Since when an access holds the name and the email of the account of its
+  /// user, stored when it joined: what an admin of the entity reads of a
+  /// member. Those of an access created before are read from the account
+  /// (the time its document was created, which no client sets).
+  /// [festenaoAccountStoredSinceDefault] when null.
+  final DateTime? accountStoredSince;
 
   /// The condition added to making an entity public (or private again), on
   /// top of being an admin of the entity; none by default.
@@ -493,6 +526,7 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
         if (created != null) {
           return created;
         }
+        await _requireAppNotManaged(entityId, userId);
       }
       var createLimit = options.createLimit;
       if (createLimit != null) {
@@ -514,7 +548,9 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
           userId: userId,
           entity: entity,
           entityId: entityId,
+          // ignore: deprecated_member_use_from_same_package
           customIdGenerator: options.customIdGenerator,
+          account: await _accountOf(userId),
         );
       } on StateError catch (_) {
         // Created meanwhile (the transaction checks it again).
@@ -528,6 +564,21 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
       }
       await _setCreator(entityId, userId);
       return _createResult(entityId, entity);
+    }
+  }
+
+  /// Refuses [userId] creating the app [entityId] (when the entities are the
+  /// apps) that others manage already: an app has admins long before its
+  /// document exists, creating it would make [userId] one of them.
+  Future<void> _requireAppNotManaged(String entityId, String userId) async {
+    if (_entitiesAreApps &&
+        !await _isEntityAdmin(entityId, userId) &&
+        await entityAccess.entityHasUserAccess(entityId)) {
+      throw (ApiError()
+            ..code.v = HttpsErrorCode.permissionDenied
+            ..message.v = 'Not an admin of this app'
+            ..noRetry.v = true)
+          .exception();
     }
   }
 
@@ -698,7 +749,20 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
       var userId = _requireUserId(apiRequest);
       var entityId = _requireId(query.entityId);
       await _requireEntityOrAppAdmin(entityId, userId);
-      await entityAccess.purgeEntity(entityId, userId: userId);
+      var app = this.app, appId = _appId;
+      await entityAccess.purgeEntity(
+        entityId,
+        userId: userId,
+        beforePurge: (entityId) async {
+          if (appId != null && app is FestenaoEntityPurgeHandler) {
+            await (app as FestenaoEntityPurgeHandler).onEntityPurge(
+              app: appId,
+              entityType: _entityType,
+              entityId: entityId,
+            );
+          }
+        },
+      );
 
       var result = FsCmsEntityPurgeApiResult()..entityId.setValue(entityId);
       return result;
@@ -736,6 +800,7 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
         entityId: entityId,
         userId: userId,
         userAccess: userAccess,
+        account: await _accountOf(userId),
       );
 
       var result = FsCmsEntityJoinApiResult()..entityId.setValue(entityId);
@@ -812,6 +877,7 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
       inviteId: inviteId,
       entityId: entityId,
       email: email,
+      account: await _accountOf(userId),
     );
     return FsCmsEntityAcceptInviteApiResult<T>()
       ..inviteId.v = inviteId
@@ -971,6 +1037,11 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
     return user;
   }
 
+  /// The account of [userId], which joins an entity, to store in its access
+  /// ([FestenaoEntityHandlerOptions.accountStoredSince]).
+  Future<TkCmsUserAccount?> _accountOf(String userId) =>
+      festenaoUserAccountOrNull(app, userId);
+
   /// The normalized verified email of the caller: an email invite is only
   /// accepted or discarded by the user that owns the address.
   Future<String> _requireVerifiedEmail(String userId) async {
@@ -1025,6 +1096,20 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
     return access.exists && access.isAdmin;
   }
 
+  /// True when the entities are the apps themselves.
+  bool get _entitiesAreApps =>
+      entityAccess.entityCollectionInfo.id == tkCmsFsAppCollectionInfo.id;
+
+  /// True when an app admin manages [entityId]: any entity of the app but
+  /// another app, whose own admins only do (Alex, 2026-12-22).
+  bool _isAppAdminScope(String entityId) =>
+      !_entitiesAreApps || entityId == _appId;
+
+  /// True when [userId] manages [entityId] as an app admin
+  /// ([_isAppAdminScope]).
+  Future<bool> _isAppAdminOf(String entityId, String userId) async =>
+      _isAppAdminScope(entityId) && await _isAppAdmin(userId);
+
   /// [userId] holds the create right of the app ([festenaoCreateRole]): an
   /// app admin or a holder of the role, `permission-denied`
   /// [festenaoCreateRightRequiredMessage] otherwise.
@@ -1057,11 +1142,11 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
 
   /// [userId] may grant every privileged role
   /// ([festenaoPrivilegedAccessRoles]) of [userAccess] on [entityId] (the
-  /// ones [current] does not hold already): an app super admin any, anyone
-  /// else only the ones it holds on the entity (an admin of the app entity
-  /// is not made a super admin by a plain admin); `permission-denied`
-  /// otherwise. The other roles (an app role: volunteer, slug) are given by
-  /// any admin of the entity.
+  /// ones [current] does not hold already): an app super admin any (but on
+  /// another app), anyone else only the ones it holds on the entity (an
+  /// admin of the app entity is not made a super admin by a plain admin);
+  /// `permission-denied` otherwise. The other roles (an app role: volunteer,
+  /// slug) are given by any admin of the entity.
   Future<void> _requireRolesGrantable(
     String entityId,
     String userId,
@@ -1075,7 +1160,8 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
               !(current?.hasRole(role) ?? false),
         )
         .toList();
-    if (roles.isEmpty || await _isAppSuperAdmin(userId)) {
+    if (roles.isEmpty ||
+        (_isAppAdminScope(entityId) && await _isAppSuperAdmin(userId))) {
       return;
     }
     var callerAccess = await entityAccess
@@ -1119,12 +1205,13 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
   /// Only an admin of the entity or an app admin manages it (delete, purge,
   /// invites, email invites); `permission-denied` otherwise. Returns true for
   /// an app admin that is not an admin of the entity (the access escalation
-  /// check does not apply to them).
+  /// check does not apply to them). When the entities are the apps, the
+  /// admins of an app manage that one only.
   Future<bool> _requireEntityOrAppAdmin(String entityId, String userId) async {
     if (await _isEntityAdmin(entityId, userId)) {
       return false;
     }
-    if (await _isAppAdmin(userId)) {
+    if (await _isAppAdminOf(entityId, userId)) {
       return true;
     }
     throw (ApiError()
@@ -1158,7 +1245,7 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
         return;
       }
     }
-    if (await _isAppAdmin(userId)) {
+    if (await _isAppAdminOf(entityId, userId)) {
       return;
     }
     throw (ApiError()
@@ -1182,9 +1269,9 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
     return wanted.roles.every(access.roles.contains);
   }
 
-  /// [userId] may join the entity with [userAccess]: an app admin (an app
-  /// itself with the roles it may give only, [_requireRolesGrantable]: it
-  /// does not make itself a super admin), a member within its current access,
+  /// [userId] may join the entity with [userAccess]: an app admin (its own
+  /// app with the roles it may give only, [_requireRolesGrantable]: it does
+  /// not make itself a super admin), a member within its current access,
   /// or a user the app accepts ([FestenaoEntityHandlerOptions.joinCheck]);
   /// `permission-denied` otherwise.
   Future<void> _requireJoinAllowed(
@@ -1198,8 +1285,8 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
     if (current.exists && _accessCovers(current..fixAccess(), userAccess)) {
       return;
     }
-    if (await _isAppAdmin(userId)) {
-      if (entityAccess.entityCollectionInfo.id == tkCmsFsAppCollectionInfo.id) {
+    if (await _isAppAdminOf(entityId, userId)) {
+      if (_entitiesAreApps) {
         await _requireRolesGrantable(entityId, userId, userAccess);
       }
       return;
@@ -1235,14 +1322,13 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
 
   /// Checks that [userId] may send silent invites, which put someone in an
   /// entity without asking them: an app admin only (of the app of the server,
-  /// or of the app [entityId] when the entities are the apps), not an admin
+  /// of the app [entityId] when the entities are the apps), not an admin
   /// of the entity (Alex, 2026-12-22; users allowed by an app admin may come
   /// later, with a role of the app access, as `festenaoCreateRole`).
   Future<void> _requireSilentInviteRight(String entityId, String userId) async {
     var isAppAdmin =
-        await _isAppAdmin(userId) ||
-        (entityAccess.entityCollectionInfo.id == tkCmsFsAppCollectionInfo.id &&
-            await _isEntityAdmin(entityId, userId));
+        await _isAppAdminOf(entityId, userId) ||
+        (_entitiesAreApps && await _isEntityAdmin(entityId, userId));
     if (!isAppAdmin) {
       throw (ApiError()
             ..code.v = HttpsErrorCode.permissionDenied
@@ -1338,10 +1424,14 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
   /// Handles the get user info command: the account information (name,
   /// email) of a user, to fill an access being edited.
   ///
-  /// An app admin reads any user. An admin of the entity reads only the
-  /// users that have an access to it, so that an entity admin cannot look up
-  /// the email of an arbitrary account. Anyone else gets `permission-denied`;
-  /// an unknown user `not-found`.
+  /// An app admin reads any user. An admin of the entity reads itself and,
+  /// of the users that have an access to it, the name and the email stored
+  /// in that access: it gives an access to any user id, without asking them,
+  /// which must not tell who they are. They are stored when the user joins
+  /// (it creates the entity, accepts an invite...) or by an app admin
+  /// ([FestenaoEntityHandlerOptions.accountStoredSince] for the accesses
+  /// created before they were). Anyone else gets `permission-denied`; an
+  /// unknown user `not-found`.
   Future<FsCmsEntityGetUserInfoApiResult<T>> onGetUserInfoCommand(
     ApiRequest apiRequest,
   ) async {
@@ -1350,23 +1440,24 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
     var callerUserId = _requireUserId(apiRequest);
     var entityId = _requireId(query.entityId);
     var userId = _requireId(query.userId);
-    var access = await entityAccess
-        .fsEntityUserAccessRef(entityId, userId)
-        .get(firestore);
+    var access = await _editedUserAccessRef(entityId, userId).get(firestore);
     var hasAccess = access.exists;
-    var allowed = false;
-    if (await _isEntityAdmin(entityId, callerUserId)) {
-      allowed = hasAccess;
-    }
-    if (!allowed && await _isAppAdmin(callerUserId)) {
-      allowed = true;
-    }
-    if (!allowed) {
-      throw (ApiError()
-            ..code.v = HttpsErrorCode.permissionDenied
-            ..message.v = 'Not allowed to read this user'
-            ..noRetry.v = true)
-          .exception();
+    if (!await _isAppAdminOf(entityId, callerUserId)) {
+      if (!hasAccess || !await _isEntityAdmin(entityId, callerUserId)) {
+        throw (ApiError()
+              ..code.v = HttpsErrorCode.permissionDenied
+              ..message.v = 'Not allowed to read this user'
+              ..noRetry.v = true)
+            .exception();
+      }
+      if (userId != callerUserId &&
+          !await _isAccessFromBeforeAccounts(entityId, userId)) {
+        return FsCmsEntityGetUserInfoApiResult<T>()
+          ..userId.v = userId
+          ..name.setValue(access.name.v)
+          ..email.setValue(access.email.v)
+          ..hasAccess.v = hasAccess;
+      }
     }
     var user = await _requireUser(userId);
     return FsCmsEntityGetUserInfoApiResult<T>()
@@ -1376,6 +1467,36 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
       ..emailVerified.v = user.emailVerified
       ..disabled.v = user.disabled
       ..hasAccess.v = hasAccess;
+  }
+
+  /// The access of [userId] with the name and the email it holds.
+  CvDocumentReference<TkCmsEditedFsUserAccess> _editedUserAccessRef(
+    String entityId,
+    String userId,
+  ) => entityAccess
+      .fsEntityUserAccessRef(entityId, userId)
+      .cast<TkCmsEditedFsUserAccess>();
+
+  /// True when the access of [userId] was created before the accounts were
+  /// stored in them ([FestenaoEntityHandlerOptions.accountStoredSince]), by
+  /// the time firestore gives its document: an admin of the entity writes
+  /// anything in it, but not that.
+  Future<bool> _isAccessFromBeforeAccounts(
+    String entityId,
+    String userId,
+  ) async {
+    if (!firestore.service.supportsDocumentSnapshotTime) {
+      return false;
+    }
+    var snapshot = await _editedUserAccessRef(
+      entityId,
+      userId,
+    ).raw(firestore).get();
+    var created = snapshot.exists ? snapshot.createTime : null;
+    return created != null &&
+        created.toDateTime().isBefore(
+          options.accountStoredSince ?? festenaoAccountStoredSinceDefault,
+        );
   }
 
   /// Handles the set user access command (entity admin or app admin): gives
@@ -1395,9 +1516,9 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
   /// (`existing`): the caller may list it anyway.
   ///
   /// The name and the email of the account are written in the access (both
-  /// sides), for the admins listing it, and answered, when the caller may
-  /// read them ([onGetUserInfoCommand]): an app admin, or an account that had
-  /// an access to the entity before this call. Otherwise only the email the
+  /// sides), for the admins listing it, and answered, when the caller is an
+  /// app admin ([onGetUserInfoCommand]). Otherwise those the access holds
+  /// already are kept, with only the email the
   /// caller found it by is.
   Future<FsCmsEntitySetUserAccessApiResult<T>> onSetUserAccessCommand(
     ApiRequest apiRequest,
@@ -1447,11 +1568,18 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
         .fsEntityUserAccessRef(entityId, userId)
         .cast<TkCmsEditedFsUserAccess>()
         .get(firestore);
+    // As onGetUserInfoCommand: an entity admin does not look up an arbitrary
+    // account by giving it an access.
+    var infoAllowed =
+        await _isAppAdminOf(entityId, callerUserId) ||
+        (current.exists && await _isAccessFromBeforeAccounts(entityId, userId));
+    var name = infoAllowed ? user.displayName : current.name.v;
+    var email = infoAllowed || foundByEmail ? user.email : current.email.v;
     if ((query.addOnly.v ?? false) && current.exists && _givesAccess(current)) {
       return FsCmsEntitySetUserAccessApiResult<T>()
         ..userId.v = userId
-        ..name.setValue(user.displayName)
-        ..email.setValue(user.email)
+        ..name.setValue(name)
+        ..email.setValue(email)
         ..existing.v = true
         ..copyAccessFrom(current);
     }
@@ -1469,11 +1597,6 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
         TkCmsCvUserAccess()..role.v = roleSuperAdmin,
       );
     }
-    // As onGetUserInfoCommand: an entity admin does not look up an arbitrary
-    // account by giving it an access.
-    var infoAllowed = current.exists || await _isAppAdmin(callerUserId);
-    var name = infoAllowed ? user.displayName : null;
-    var email = infoAllowed || foundByEmail ? user.email : null;
     var result = FsCmsEntitySetUserAccessApiResult<T>()
       ..userId.v = userId
       ..name.setValue(name)
@@ -1570,6 +1693,7 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
       userId: userId,
       email: email,
       entityId: entityId,
+      account: TkCmsUserAccount(name: user.displayName, email: user.email),
     );
     if (accepted.isNotEmpty) {
       result.acceptedInvites.v = accepted
@@ -1608,6 +1732,7 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
       userId: userId,
       email: email,
       inviteId: inviteId,
+      account: await _accountOf(userId),
     );
     return FsCmsEntityAcceptEmailInviteApiResult<T>()
       ..entityId.setValue(entityId)
