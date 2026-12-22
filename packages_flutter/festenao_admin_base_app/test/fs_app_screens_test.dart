@@ -4,8 +4,10 @@ import 'package:festenao_admin_base_app/screen/admin_app_scaffold.dart';
 import 'package:festenao_admin_base_app/screen/fs_app_edit_screen.dart';
 import 'package:festenao_admin_base_app/screen/fs_app_edit_screen_bloc.dart';
 import 'package:festenao_admin_base_app/screen/fs_app_project_view_screen_bloc.dart';
+import 'package:festenao_admin_base_app/screen/fs_app_user_edit_screen.dart';
 import 'package:festenao_admin_base_app/screen/fs_app_user_edit_screen_bloc.dart';
 import 'package:festenao_admin_base_app/screen/fs_app_view_screen.dart';
+import 'package:festenao_admin_base_app/screen/project_root_user_edit_screen.dart';
 import 'package:festenao_admin_base_app/screen/project_root_user_edit_screen_bloc.dart';
 import 'package:festenao_admin_base_app/view/app_identity_info_tile.dart';
 import 'package:festenao_common/festenao_api.dart';
@@ -272,5 +274,87 @@ void main() {
     await expectLater(saveUser(fsDatabase.appId, projectId), throwsStateError);
     await expectLater(saveUser('other_app', null), throwsStateError);
     expect(api.commands, hasLength(4));
+  }, timeout: _timeout);
+
+  testWidgets('adding a user who has an access: warned', (tester) async {
+    const projectId = 'warn_project';
+    var forms = [
+      (
+        db: fsDatabase.appDb as TkCmsFirestoreDatabaseServiceEntityAccess,
+        entityId: fsDatabase.appId,
+        open: (BuildContext context) => goToAppUserEditScreen(
+          context,
+          param: FsAppUserEditScreenParam(userId: null, projectId: null),
+        ),
+      ),
+      (
+        db: fsDatabase.projectDb as TkCmsFirestoreDatabaseServiceEntityAccess,
+        entityId: projectId,
+        open: (BuildContext context) => goToAdminProjectUserEditScreen(
+          context,
+          param: AdminProjectUserEditScreenParam(
+            userId: null,
+            projectId: projectId,
+          ),
+        ),
+      ),
+    ];
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (var form in forms) {
+      Future<TkCmsFsUserAccess> access() async => (await tester.runAsync(
+        () => form.db
+            .fsEntityUserAccessRef(form.entityId, 'known')
+            .get(fsDatabase.firestore),
+      ))!;
+      await tester.runAsync(
+        () => form.db.setEntityUserAccess(
+          entityId: form.entityId,
+          userId: 'known',
+          userAccess: TkCmsEditedFsUserAccess()
+            ..grantAdminAccess()
+            ..name.v = 'Known User',
+        ),
+      );
+      await tester.pumpWidget(
+        _app(
+          Builder(
+            key: ValueKey(form.entityId),
+            builder: (context) => TextButton(
+              onPressed: () => form.open(context),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await _pumpUntil(tester, find.byIcon(Icons.save));
+      await _pumpSome(tester);
+      var intl = festenaoAdminAppIntl(tester.element(find.byIcon(Icons.save)));
+      await tester.enterText(
+        find.widgetWithText(TextFormField, intl.accessUserId),
+        'known',
+      );
+      await tester.tap(find.text(intl.accessRoleReader));
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.save));
+      await _pumpSome(tester);
+      expect(
+        find.text(intl.accessExisting('Known User', intl.accessRoleAdmin)),
+        findsOneWidget,
+      );
+      await tester.tap(find.text(intl.cancelButtonLabel));
+      await _pumpSome(tester);
+      expect((await access()).isAdmin, isTrue);
+
+      await tester.tap(find.byIcon(Icons.save));
+      await _pumpSome(tester);
+      await tester.tap(
+        find.widgetWithText(TextButton, intl.accessExistingChange),
+      );
+      await _pumpSome(tester);
+      expect((await access()).isAdmin, isFalse);
+      expect((await access()).isRead, isTrue);
+    }
   }, timeout: _timeout);
 }

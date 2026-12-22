@@ -203,5 +203,49 @@ void main() {
       await settle(tester);
       expect(find.text(intl.accessFillNotAllowed), findsOneWidget);
     });
+
+    testWidgets('adding a user who has an access: warned', (tester) async {
+      var projectDb = context.fsDatabase.projectDb;
+      await tester.runAsync(
+        () => projectDb.setEntityUserAccess(
+          entityId: entityId,
+          userId: memberUserId,
+          userAccess: TkCmsEditedFsUserAccess()
+            ..grantAdminAccess()
+            ..name.v = 'Camille Martin',
+        ),
+      );
+      Future<TkCmsFsUserAccess> access() async => (await tester.runAsync(
+        () => projectDb
+            .fsEntityUserAccessRef(entityId, memberUserId)
+            .get(context.ffContext.firestore),
+      ))!;
+      await pumpScreen(tester, null);
+      var intl = intlOf(tester);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, intl.accessUserId),
+        memberUserId,
+      );
+      await tester.tap(find.text(intl.accessRoleReader));
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.save));
+      await settle(tester);
+      expect(
+        find.text(intl.accessExisting('Camille Martin', intl.accessRoleAdmin)),
+        findsOneWidget,
+      );
+      await tester.tap(find.text(intl.cancelButtonLabel));
+      await settle(tester);
+      expect((await access()).isAdmin, isTrue);
+
+      await tester.tap(find.byIcon(Icons.save));
+      await settle(tester);
+      await tester.tap(
+        find.widgetWithText(TextButton, intl.accessExistingChange),
+      );
+      await settle(tester);
+      expect((await access()).isAdmin, isFalse);
+      expect((await access()).isRead, isTrue);
+    });
   });
 }

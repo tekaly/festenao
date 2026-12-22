@@ -263,13 +263,16 @@ class ProjectSdbShareScreenBloc
   /// Give [email] the access right away when it has an account (no invite):
   /// `not-found` (`HttpsErrorCode.notFound`) otherwise, then
   /// [createEmailInvite].
+  ///
+  /// The access the account has already is left as it is: the result is then
+  /// this access, its `existing` true ([changeUserAccess] changes it).
   Future<FsCmsEntitySetUserAccessApiResult<TkCmsFsEntity>> addUserByEmail({
     required String email,
     required bool admin,
     required bool write,
     required bool read,
   }) async {
-    return await _apiClient.setEntityUserAccess(
+    return await _apiClient.addEntityUserAccess(
       entityId: projectId,
       email: email,
       userAccess: TkCmsCvUserAccess()
@@ -279,6 +282,17 @@ class ProjectSdbShareScreenBloc
         ..fixAccess(),
     );
   }
+
+  /// Replaces the access of the account [userId] by [userAccess], its app
+  /// roles (`role`) included.
+  Future<FsCmsEntitySetUserAccessApiResult<TkCmsFsEntity>> changeUserAccess({
+    required String userId,
+    required TkCmsCvUserAccessCommon userAccess,
+  }) => _apiClient.setEntityUserAccess(
+    entityId: projectId,
+    userId: userId,
+    userAccess: userAccess,
+  );
 
   /// Send an addressed email invite with the given access and refresh the
   /// list; the result says whether the invite mail went (`mailSent`, false

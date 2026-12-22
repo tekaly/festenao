@@ -596,6 +596,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get linkCopied => 'Link copied';
 
   @override
+  String get accessExistingTitle => 'Already has access';
+
+  @override
+  String accessExisting(String name, String role) {
+    return '$name already has access: $role.';
+  }
+
+  @override
+  String accessExistingChangeInformation(String role) {
+    return 'Changing it replaces this role with: $role.';
+  }
+
+  @override
+  String get accessExistingChange => 'Change the access';
+
+  @override
   String get accessRemoveUser => 'Remove the user';
 
   @override

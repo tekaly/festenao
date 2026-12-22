@@ -1,4 +1,7 @@
 import 'package:festenao_admin_base_app/l10n/app_intl.dart';
+import 'package:festenao_admin_base_app/view/access_view.dart';
+import 'package:festenao_admin_base_app/view/existing_access_dialog.dart';
+import 'package:festenao_common/api/festenao_api_fs_entity.dart';
 import 'package:festenao_common/api/festenao_api_fs_entity_client.dart';
 import 'package:festenao_common/create_rights.dart';
 import 'package:festenao_common/publish_rights.dart';
@@ -114,6 +117,9 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
     apiService: widget.apiService,
     entityAccess: widget.appEntityAccess,
   );
+
+  /// Every access of the app, the ones no section lists (a reader) included.
+  var _accesses = const <TkCmsEditedFsUserAccess>[];
   List<TkCmsEditedFsUserAccess>? _admins;
   Map<_AppRole, List<TkCmsEditedFsUserAccess>>? _holders;
   List<TkCmsCvEmailInvite>? _invites;
@@ -162,6 +168,7 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
       );
       if (mounted) {
         setState(() {
+          _accesses = list;
           _admins = admins;
           _holders = holders;
           _invites = invites;
@@ -229,6 +236,30 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
     };
   }
 
+  /// What [access] gives, in the words of this screen: an admin (who holds
+  /// every right), otherwise its app roles.
+  String _accessLabel(TkCmsCvUserAccessCommon access) {
+    var intl = festenaoAdminAppIntl(context);
+    if (access.isAdmin) {
+      return access.hasSuperAdminRole
+          ? intl.appAdminsSuperAdmin
+          : intl.appAdminsAdmin;
+    }
+    var labels = [
+      if (access.isWrite) AdminAccessRole.editor.label(intl),
+      for (var role in access.roles)
+        if (role.isNotEmpty)
+          _AppRole.values
+                  .where((appRole) => appRole.role == role)
+                  .map(_roleLabel)
+                  .firstOrNull ??
+              role,
+    ];
+    return labels.isEmpty
+        ? AdminAccessRole.of(access).label(intl)
+        : labels.join(', ');
+  }
+
   /// The access of [grant], the other roles of [current] kept (the app
   /// roles too, but when removed: no access left).
   TkCmsCvUserAccess _access(
@@ -251,6 +282,9 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
       case _AdminGrant.publisher:
       case _AdminGrant.creator:
         access.read.v = true;
+        if (current != null && !current.isAdmin && current.isWrite) {
+          access.write.v = true;
+        }
         var role = grant.appRole!.role;
         if (!otherRoles.contains(role)) {
           otherRoles.add(role);
@@ -313,18 +347,57 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
     }
   }
 
+  /// The person being added, [label], has the access [current] already: said,
+  /// and changed to [grant] (the other app roles kept) once confirmed only.
+  /// An admin made a publisher is no longer an admin.
+  Future<void> _changeExisting(
+    String userId,
+    String label,
+    TkCmsCvUserAccessCommon current,
+    _AdminGrant grant,
+  ) async {
+    var intl = festenaoAdminAppIntl(context);
+    var next = _access(grant, current: current);
+    var currentLabel = _accessLabel(current);
+    if (adminAccessSame(current, next)) {
+      await muiSnack(context, intl.accessExisting(label, currentLabel));
+      return;
+    }
+    if (!await showExistingAccessDialog(
+      context,
+      name: label,
+      current: currentLabel,
+      next: _accessLabel(next),
+    )) {
+      return;
+    }
+    await _run(() async {
+      await _client.setEntityUserAccess(
+        entityId: widget.appId,
+        userId: userId,
+        userAccess: next,
+      );
+      return _granted(grant, label);
+    });
+  }
+
   /// [email] given [grant] right away when it has an account; otherwise
   /// invited, or given it at sign in, as asked.
   Future<void> _addEmail(String email, _AdminGrant grant) async {
     var intl = festenaoAdminAppIntl(context);
     var noAccount = false;
+    FsCmsEntitySetUserAccessApiResult<TkCmsFsEntity>? existing;
     await _run(() async {
       try {
-        await _client.setEntityUserAccess(
+        var result = await _client.addEntityUserAccess(
           entityId: widget.appId,
           email: email,
           userAccess: _access(grant),
         );
+        if (result.existing.v ?? false) {
+          existing = result;
+          return null;
+        }
         return _granted(grant, email);
       } catch (e) {
         if (festenaoApiIsNotFoundError(e)) {
@@ -334,7 +407,19 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
         rethrow;
       }
     });
-    if (!noAccount || !mounted) {
+    if (!mounted) {
+      return;
+    }
+    if (existing case var existing?) {
+      await _changeExisting(
+        existing.userId.v!,
+        existing.name.v ?? existing.email.v ?? email,
+        existing,
+        grant,
+      );
+      return;
+    }
+    if (!noAccount) {
       return;
     }
     // The user of this screen is an app admin.
@@ -362,6 +447,21 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
   /// and email (an app admin reads any account).
   Future<void> _addUserId(String userId, _AdminGrant grant) async {
     var intl = festenaoAdminAppIntl(context);
+    // An access read already (its own is not changed here: the server says
+    // it).
+    for (var access in _accesses) {
+      if (access.id == userId &&
+          userId != widget.userId &&
+          !adminAccessSame(access, TkCmsCvUserAccess())) {
+        await _changeExisting(
+          userId,
+          access.name.v ?? access.email.v ?? userId,
+          access,
+          grant,
+        );
+        return;
+      }
+    }
     String? known;
     try {
       var info = await _client.getEntityUserInfo(
@@ -388,13 +488,19 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
         )) {
       return;
     }
+    // Given meanwhile by someone else.
+    FsCmsEntitySetUserAccessApiResult<TkCmsFsEntity>? existing;
     await _run(() async {
       try {
-        var result = await _client.setEntityUserAccess(
+        var result = await _client.addEntityUserAccess(
           entityId: widget.appId,
           userId: userId,
           userAccess: _access(grant),
         );
+        if (result.existing.v ?? false) {
+          existing = result;
+          return null;
+        }
         return _granted(grant, result.name.v ?? result.email.v ?? userId);
       } catch (e) {
         if (festenaoApiIsNotFoundError(e)) {
@@ -403,6 +509,14 @@ class _DashboardAppAdminsScreenState extends State<DashboardAppAdminsScreen> {
         rethrow;
       }
     });
+    if (existing case var existing? when mounted) {
+      await _changeExisting(
+        userId,
+        existing.name.v ?? existing.email.v ?? userId,
+        existing,
+        grant,
+      );
+    }
   }
 
   Widget _adminTile(TkCmsEditedFsUserAccess access) {

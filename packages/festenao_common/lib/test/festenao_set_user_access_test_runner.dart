@@ -337,6 +337,63 @@ void testFestenaoSetUserAccessGroup(
     }
   }, skip: skip);
 
+  test('added only: the access a user has is kept and answered', () async {
+    await signInOwner();
+    Future<FsCmsEntitySetUserAccessApiResult<FsProject>> add({
+      String? userId,
+      String? email,
+      required TkCmsCvUserAccess userAccess,
+    }) => client.addEntityUserAccess(
+      entityId: entityId,
+      userId: userId,
+      email: email,
+      userAccess: userAccess,
+    );
+    // No access yet: given.
+    var result = await add(email: memberEmail, userAccess: write());
+    expect(result.existing.v ?? false, isFalse);
+    expect(result.isWrite, isTrue);
+    expect((await accessOf(memberUserId))!.isWrite, isTrue);
+
+    // An admin with an app role added as a writer: still that admin.
+    await set(
+      userId: memberUserId,
+      userAccess: TkCmsCvUserAccess()
+        ..grantAdminAccess()
+        ..role.v = 'volunteer',
+    );
+    for (var byEmail in [true, false]) {
+      result = await add(
+        email: byEmail ? memberEmail : null,
+        userId: byEmail ? null : memberUserId,
+        userAccess: write(),
+      );
+      expect(result.existing.v, isTrue);
+      expect(result.userId.v, memberUserId);
+      expect(result.name.v, 'Léa Moreau');
+      expect(result.email.v, memberEmail);
+      expect(result.isAdmin, isTrue);
+      expect(result.roles, ['volunteer']);
+      var access = (await accessOf(memberUserId))!;
+      expect(access.isAdmin, isTrue);
+      expect(access.roles, ['volunteer']);
+    }
+
+    // A document that gives nothing is no access.
+    await apiService.docApiService.cvSetDoc(
+      accessRef(strangerUserId).cv()..fixAccess(),
+    );
+    result = await add(userId: strangerUserId, userAccess: write());
+    expect(result.existing.v ?? false, isFalse);
+    expect((await accessOf(strangerUserId))!.isWrite, isTrue);
+
+    // Not on itself either.
+    await expectApiError(
+      () => add(userId: ownerUserId, userAccess: write()),
+      'permission-denied',
+    );
+  }, skip: skip);
+
   test(
     'super admin: by a super admin only, other roles by any admin',
     () async {

@@ -332,4 +332,82 @@ void main() {
     );
     expect(find.text('ghost-app'), findsOneWidget);
   });
+
+  _testWidgets('a user who has an access: warned, changed when asked', (
+    tester,
+  ) async {
+    await setUpData();
+    await admin.setUserAccess(
+      admin.appAccess,
+      'my-app',
+      'bob',
+      grant: FestenaoUserAccessGrant.superAdmin,
+      email: 'bob@example.com',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AdminEntityUserAccessScreen(
+          admin: admin,
+          entityAccess: admin.appAccess,
+          entityId: 'my-app',
+          auth: auth,
+        ),
+      ),
+    );
+    await _settle(tester);
+    Future<void> add() async {
+      await tester.tap(find.text('Add a user'));
+      await _settle(tester);
+      await tester.enterText(find.byType(TextField), 'bob');
+      await tester.tap(find.text('Give'));
+      await _settle(tester);
+      expect(find.text('Already has access'), findsOneWidget);
+      expect(
+        find.textContaining('is super admin of my-app already'),
+        findsOneWidget,
+      );
+    }
+
+    await add();
+    await tester.tap(find.text('Cancel'));
+    await _settle(tester);
+    expect(
+      await grantOf(admin.appAccess, 'my-app', 'bob'),
+      FestenaoUserAccessGrant.superAdmin,
+    );
+    await add();
+    await tester.tap(find.text('Change the access'));
+    await _settle(tester);
+    expect(
+      await grantOf(admin.appAccess, 'my-app', 'bob'),
+      FestenaoUserAccessGrant.read,
+    );
+
+    // From the user, the app they have already.
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AdminUserAccessScreen(
+          admin: admin,
+          userId: 'bob',
+          email: 'bob@example.com',
+        ),
+      ),
+    );
+    await _settle(tester);
+    await tester.tap(find.text('Give an app access'));
+    await _settle(tester);
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await _settle(tester);
+    await tester.tap(find.text('my-app').last);
+    await _settle(tester);
+    await tester.tap(find.text('Give'));
+    await _settle(tester);
+    expect(find.textContaining('is read of my-app already'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await _settle(tester);
+    expect(
+      await grantOf(admin.appAccess, 'my-app', 'bob'),
+      FestenaoUserAccessGrant.read,
+    );
+  });
 }

@@ -1176,6 +1176,30 @@ abstract class AppLocalizations {
   /// **'Link copied'**
   String get linkCopied;
 
+  /// Title of the warning shown when adding a person who has an access already
+  ///
+  /// In en, this message translates to:
+  /// **'Already has access'**
+  String get accessExistingTitle;
+
+  /// A person being added has an access already, with its role
+  ///
+  /// In en, this message translates to:
+  /// **'{name} already has access: {role}.'**
+  String accessExisting(String name, String role);
+
+  /// What changing the access a person already has does
+  ///
+  /// In en, this message translates to:
+  /// **'Changing it replaces this role with: {role}.'**
+  String accessExistingChangeInformation(String role);
+
+  /// Button changing the access a person already has
+  ///
+  /// In en, this message translates to:
+  /// **'Change the access'**
+  String get accessExistingChange;
+
   /// Title of the dialog removing a user access
   ///
   /// In en, this message translates to:

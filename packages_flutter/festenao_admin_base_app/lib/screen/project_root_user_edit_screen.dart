@@ -3,6 +3,7 @@ import 'package:festenao_admin_base_app/layout/admin_screen_layout.dart';
 import 'package:festenao_admin_base_app/screen/project_root_user_edit_screen_bloc.dart';
 import 'package:festenao_admin_base_app/screen/screen_import.dart';
 import 'package:festenao_admin_base_app/view/access_view.dart';
+import 'package:festenao_admin_base_app/view/existing_access_dialog.dart';
 import 'package:festenao_base_app/import/ui.dart';
 import 'package:festenao_common/auth/festenao_auth.dart';
 import 'package:festenao_theme/design.dart';
@@ -566,6 +567,21 @@ class _AdminProjectUserEditScreenState
       var fsUserAccess = getEditedUser();
 
       var bloc = BlocProvider.of<AdminProjectUserEditScreenBloc>(context);
+      if (bloc.param.userId == null) {
+        // Added: not the access of someone who has one, unless asked.
+        TkCmsEditedFsUserAccess? current;
+        if (!await waitingAction(() async {
+              current = await bloc.existingAccess(userId);
+            }) ||
+            !context.mounted ||
+            !await confirmExistingAccessChange(
+              context,
+              current: current,
+              next: fsUserAccess,
+            )) {
+          return;
+        }
+      }
       if (await waitingAction(() async {
         await bloc.save(
           AdminProjectUserEditData(userId: userId)..user = fsUserAccess,

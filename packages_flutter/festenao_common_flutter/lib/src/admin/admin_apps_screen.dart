@@ -618,7 +618,27 @@ class _AdminEntityUserAccessScreenState
       await _invite(query, grant, unverifiedUserId: user.userId);
       return;
     }
-    if (mounted) {
+    FestenaoUserAccessGrant? current;
+    try {
+      current = _grantOf(
+        await admin.userAccesses(widget.entityAccess, widget.entityId),
+        user.userId,
+      );
+    } catch (e) {
+      if (mounted) {
+        _snack(context, '$e');
+      }
+      return;
+    }
+    if (mounted &&
+        await _confirmExisting(
+          context,
+          label: user.email ?? user.userId,
+          entityId: widget.entityId,
+          current: current,
+          grant: grant,
+        ) &&
+        mounted) {
       await _set(
         user.userId,
         user.email ?? user.userId,
@@ -953,7 +973,24 @@ class _AdminUserAccessScreenState extends State<AdminUserAccessScreen> {
     if (result == null || !mounted) {
       return;
     }
-    await _set(result.$1, null, result.$2);
+    var (appId, grant) = result;
+    FestenaoUserAccessGrant? current;
+    for (var access in (await _loading).$2) {
+      if (access.appId == appId && access.projectId == null) {
+        current = FestenaoUserAccessGrant.of(access.access);
+      }
+    }
+    if (mounted &&
+        await _confirmExisting(
+          context,
+          label: _label,
+          entityId: appId,
+          current: current,
+          grant: grant,
+        ) &&
+        mounted) {
+      await _set(appId, null, grant);
+    }
   }
 
   @override
@@ -1212,6 +1249,39 @@ class _PromptTextDialogState extends State<_PromptTextDialog> {
     );
   }
 }
+
+/// The grant of [userId] in [accesses], null when none.
+FestenaoUserAccessGrant? _grantOf(
+  List<TkCmsEditedFsUserAccess> accesses,
+  String userId,
+) {
+  for (var access in accesses) {
+    if (access.id == userId) {
+      return FestenaoUserAccessGrant.of(access);
+    }
+  }
+  return null;
+}
+
+/// Whether to give [label] the access [grant] to [entityId]: asked when it
+/// has another one already ([current]).
+Future<bool> _confirmExisting(
+  BuildContext context, {
+  required String label,
+  required String entityId,
+  required FestenaoUserAccessGrant? current,
+  required FestenaoUserAccessGrant grant,
+}) async =>
+    current == null ||
+    current == grant ||
+    await _confirm(
+      context,
+      title: 'Already has access',
+      message:
+          '$label is ${current.label} of $entityId already. Changing the '
+          'access makes it ${grant.label}.',
+      confirmText: 'Change the access',
+    );
 
 Future<bool> _confirm(
   BuildContext context, {

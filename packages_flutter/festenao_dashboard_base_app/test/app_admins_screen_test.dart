@@ -313,4 +313,93 @@ void main() {
     expect(find.byKey(ValueKey('app_creator_$creatorId')), findsNothing);
     expect(find.byKey(ValueKey('app_publisher_$creatorId')), findsOneWidget);
   });
+  testWidgets('a person who has an access: warned, changed when asked', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.runAsync(() async {
+      await appDb.setEntityUserAccess(
+        entityId: app,
+        userId: addedUserId,
+        userAccess: TkCmsEditedFsUserAccess()
+          ..grantAdminAccess()
+          ..name.v = 'Added Admin',
+      );
+      await appDb.setEntityUserAccess(
+        entityId: app,
+        userId: publisherId,
+        userAccess: TkCmsEditedFsUserAccess()
+          ..read.v = true
+          ..role.v = festenaoPublishRole
+          ..name.v = 'Pia Publisher'
+          ..fixAccess(),
+      );
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: festenaoAdminAppAllLocalizationsDelegates,
+        supportedLocales: festenaoAdminAppSupportedLocales,
+        home: DashboardAppAdminsScreen(
+          apiService: context.apiService,
+          appEntityAccess: appDb,
+          appId: app,
+          firestore: firestore,
+          userId: ownerId,
+          publishers: true,
+          creators: true,
+        ),
+      ),
+    );
+    await settle(tester);
+    var intl = festenaoAdminAppIntl(
+      tester.element(find.byType(DashboardAppAdminsScreen)),
+    );
+    Future<void> add(String input, String role) async {
+      await tester.tap(find.text(intl.appAdminsAdd));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), input);
+      await tester.tap(find.text(role).last);
+      await tester.pump();
+      await tester.tap(find.text(intl.projectEmailAddNow));
+      await settle(tester);
+    }
+
+    // An admin added as a publisher: still an admin once cancelled.
+    await add(addedEmail, intl.appUsersPublisher);
+    expect(
+      find.text(intl.accessExisting('Added Admin', intl.appAdminsAdmin)),
+      findsOneWidget,
+    );
+    expect(
+      find.text(intl.accessExistingChangeInformation(intl.appUsersPublisher)),
+      findsOneWidget,
+    );
+    await tester.tap(find.text(intl.cancelButtonLabel));
+    await settle(tester);
+    expect((await accessOf(tester, addedUserId))!.isAdmin, isTrue);
+
+    // A publisher made a creator too, by account id: both roles.
+    await add(publisherId, intl.appUsersCreator);
+    expect(
+      find.text(intl.accessExisting('Pia Publisher', intl.appUsersPublisher)),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        intl.accessExistingChangeInformation(
+          '${intl.appUsersPublisher}, ${intl.appUsersCreator}',
+        ),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.widgetWithText(TextButton, intl.accessExistingChange),
+    );
+    await settle(tester);
+    var access = (await accessOf(tester, publisherId))!;
+    expect(access.canPublish, isTrue);
+    expect(access.canCreateEntities, isTrue);
+    expect(access.isAdmin, isFalse);
+  });
 }

@@ -137,6 +137,17 @@ class AdminProjectUserEditScreenBloc
     );
   }
 
+  /// The access [userId] has already, null when none: [save] replaces it, a
+  /// form adding a user asks first.
+  Future<TkCmsEditedFsUserAccess?> existingAccess(String userId) async {
+    var fsDb = _fsDb;
+    var access = await fsDb
+        .fsEntityUserAccessRef(projectId, userId)
+        .cast<TkCmsEditedFsUserAccess>()
+        .get(fsDb.firestore);
+    return access.exists ? access : null;
+  }
+
   Future<void> delete(String userId) async {
     // Through the api when there is one: the server checks who removes whom.
     if (_apiClient case var client?) {

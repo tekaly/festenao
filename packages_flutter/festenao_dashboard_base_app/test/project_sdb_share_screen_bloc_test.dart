@@ -1,3 +1,5 @@
+import 'package:festenao_admin_base_app/l10n/app_intl.dart';
+import 'package:festenao_admin_base_app/view/access_view.dart';
 import 'package:festenao_common/festenao_api.dart';
 import 'package:festenao_common/firebase/firestore_database.dart';
 import 'package:festenao_common/test/festenao_test_server_test_runner.dart';
@@ -5,6 +7,8 @@ import 'package:festenao_common/test/festenao_user_info_test_runner.dart'
     show festenaoLocalAuthCreateUser;
 import 'package:festenao_dashboard_base_app/screen.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tkcms_admin_app/audi/tkcms_audi.dart';
 import 'package:tkcms_common/tkcms_auth.dart';
 import 'package:tkcms_common/tkcms_firestore.dart';
 
@@ -178,5 +182,96 @@ void main() {
 
     await context.projectApiClient.deleteEntity(entityId: entityId);
     await context.projectApiClient.purgeEntity(entityId: entityId);
+  });
+
+  testWidgets('add by email who has an access: warned, changed when asked', (
+    tester,
+  ) async {
+    Future<void> settle() async {
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    const email = 'known@test.local';
+    var projectDb = context.fsDatabase.projectDb;
+    late String entityId;
+    late String userId;
+    await tester.runAsync(() async {
+      entityId = (await context.projectApiClient.createEntity(
+        entity: FsProject()..name.v = 'Warn test',
+      )).id;
+      userId = await festenaoLocalAuthCreateUser(
+        context,
+        email: email,
+        displayName: 'Known User',
+        emailVerified: true,
+      );
+      await projectDb.setEntityUserAccess(
+        entityId: entityId,
+        userId: userId,
+        userAccess: TkCmsFsUserAccess()
+          ..grantAdminAccess()
+          ..role.v = 'volunteer',
+      );
+    });
+    Future<TkCmsFsUserAccess> access() async => (await tester.runAsync(
+      () => projectDb
+          .fsEntityUserAccessRef(entityId, userId)
+          .get(projectDb.firestore),
+    ))!;
+
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: festenaoAdminAppAllLocalizationsDelegates,
+        supportedLocales: festenaoAdminAppSupportedLocales,
+        home: BlocProvider<ProjectSdbShareScreenBloc>(
+          blocBuilder: () => ProjectSdbShareScreenBloc(
+            projectId: entityId,
+            entityAccess: projectDb,
+            apiService: context.apiService,
+          ),
+          child: const ProjectSdbShareScreen(
+            initialRole: AdminAccessRole.reader,
+          ),
+        ),
+      ),
+    );
+    await settle();
+    var intl = festenaoAdminAppIntl(
+      tester.element(find.byType(ProjectSdbShareScreen)),
+    );
+    var warning = find.text(
+      intl.accessExisting(
+        'Known User',
+        '${AdminAccessRole.admin.label(intl)} · volunteer',
+      ),
+    );
+    Future<void> add() async {
+      await tester.enterText(find.byType(TextField), email);
+      await tester.tap(find.text(intl.projectEmailAddNow));
+      await settle();
+    }
+
+    await add();
+    expect(warning, findsOneWidget);
+    await tester.tap(find.text(intl.cancelButtonLabel));
+    await settle();
+    expect((await access()).isAdmin, isTrue);
+
+    await add();
+    await tester.tap(
+      find.widgetWithText(TextButton, intl.accessExistingChange),
+    );
+    await settle();
+    expect((await access()).isAdmin, isFalse);
+    expect((await access()).isRead, isTrue);
+    expect((await access()).roles, ['volunteer']);
+    await tester.pumpWidget(const SizedBox());
   });
 }

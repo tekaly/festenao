@@ -109,6 +109,12 @@ else's email); the share screen then sends an email invite, *Add now*. The
 name of the account is answered and stored only for an app admin or an
 account that had an access already; `super_admin` is granted only by a holder
 or an app super admin.
+Since 2026-12-22 an *Add* never replaces the access of someone who has one:
+`addEntityUserAccess` (the same command with `addOnly`) leaves it as it is and
+answers it (`existing`), the screen then shows the current role and changes it
+once confirmed only, the app roles kept. The forms adding a user by id and the
+admin explorer ask the same. A server older than this ignores `addOnly` and
+replaces the access: deploy the servers before the apps.
 `DashboardAppAdminsScreen` lists the admins of the app, whose invites are
 checked at sign in (`festenaoAppEntityProvider`, best effort). The festenao
 screens write the accesses through the api when the app has one; the rules

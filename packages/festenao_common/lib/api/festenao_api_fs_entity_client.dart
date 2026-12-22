@@ -218,11 +218,47 @@ class FestenaoApiFsEntityClient<T extends TkCmsFsEntity> {
   /// The name of the account is answered to an app admin, or when the user
   /// had an access to the entity already ([getEntityUserInfo] reads it once
   /// the access is given).
+  ///
+  /// The access the user has is replaced: to add a user, use
+  /// [addEntityUserAccess].
   Future<FsCmsEntitySetUserAccessApiResult<T>> setEntityUserAccess({
     required String entityId,
     String? userId,
     String? email,
     required TkCmsCvUserAccessCommon userAccess,
+  }) => _setEntityUserAccess(
+    entityId: entityId,
+    userId: userId,
+    email: email,
+    userAccess: userAccess,
+  );
+
+  /// As [setEntityUserAccess], for a user who has no access to [entityId]
+  /// yet: an access they have is left as it is, the result is then this
+  /// access and its `existing` is true. Ask before replacing it
+  /// ([setEntityUserAccess] with the `userId` of the result).
+  ///
+  /// A server that does not know it (older than 2026-12-22) replaces the
+  /// access.
+  Future<FsCmsEntitySetUserAccessApiResult<T>> addEntityUserAccess({
+    required String entityId,
+    String? userId,
+    String? email,
+    required TkCmsCvUserAccessCommon userAccess,
+  }) => _setEntityUserAccess(
+    entityId: entityId,
+    userId: userId,
+    email: email,
+    userAccess: userAccess,
+    addOnly: true,
+  );
+
+  Future<FsCmsEntitySetUserAccessApiResult<T>> _setEntityUserAccess({
+    required String entityId,
+    String? userId,
+    String? email,
+    required TkCmsCvUserAccessCommon userAccess,
+    bool? addOnly,
   }) async {
     return await apiService.getApiResult<FsCmsEntitySetUserAccessApiResult<T>>(
       ApiRequest(command: entityAccess.info.setUserAccessCommand)..setQuery(
@@ -230,6 +266,7 @@ class FestenaoApiFsEntityClient<T extends TkCmsFsEntity> {
           ..entityId.setValue(entityId)
           ..userId.setValue(userId)
           ..email.setValue(email)
+          ..addOnly.setValue(addOnly)
           ..copyAccessFrom(userAccess),
       ),
       noRetry: true,

@@ -602,6 +602,22 @@ class AppLocalizationsFr extends AppLocalizations {
   String get linkCopied => 'Lien copié';
 
   @override
+  String get accessExistingTitle => 'A déjà un accès';
+
+  @override
+  String accessExisting(String name, String role) {
+    return '$name a déjà un accès : $role.';
+  }
+
+  @override
+  String accessExistingChangeInformation(String role) {
+    return 'Le modifier remplace ce rôle par : $role.';
+  }
+
+  @override
+  String get accessExistingChange => 'Modifier l\'accès';
+
+  @override
   String get accessRemoveUser => 'Retirer l\'utilisateur';
 
   @override

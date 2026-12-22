@@ -57,6 +57,16 @@ class FsAppUserEditScreenBloc
       }
     }();
   }
+
+  /// The access [userId] has already, null when none: [save] replaces it, a
+  /// form adding a user asks first.
+  Future<TkCmsEditedFsUserAccess?> existingAccess(String userId) async {
+    var access = await appOrProjectUserAccessCollectionRef(
+      projectId: param.projectId,
+    ).doc(userId).cast<TkCmsEditedFsUserAccess>().get(firestore);
+    return access.exists ? access : null;
+  }
+
   Future<void> save(AdminProjectUserEditData data) async {
     var userId = data.userId ?? param.userId!;
 

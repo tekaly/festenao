@@ -2,8 +2,10 @@ import 'package:festenao_admin_base_app/l10n/app_intl.dart';
 import 'package:festenao_admin_base_app/screen/fs_app_user_edit_screen_bloc.dart';
 import 'package:festenao_admin_base_app/screen/project_root_user_edit_screen_bloc.dart';
 import 'package:festenao_admin_base_app/screen/screen_import.dart';
+import 'package:festenao_admin_base_app/view/existing_access_dialog.dart';
 
 import 'package:tekartik_app_flutter_widget/app_widget.dart';
+import 'package:tkcms_common/tkcms_firestore.dart';
 import 'package:tkcms_user_app/tkcms_audi.dart';
 
 import '../view/app_path.dart';
@@ -90,6 +92,21 @@ class _AppUserEditScreenState extends AutoDisposeBaseState<AppUserEditScreen>
       var fsUserAccess = getEditedUser();
 
       var bloc = this.bloc;
+      if (bloc.param.userId == null) {
+        // Added: not the access of someone who has one, unless asked.
+        TkCmsEditedFsUserAccess? current;
+        if (!await waitingAction(() async {
+              current = await bloc.existingAccess(userId);
+            }) ||
+            !context.mounted ||
+            !await confirmExistingAccessChange(
+              context,
+              current: current,
+              next: fsUserAccess,
+            )) {
+          return;
+        }
+      }
       if (await waitingAction(() async {
         await bloc.save(
           AdminProjectUserEditData(userId: userId)..user = fsUserAccess,

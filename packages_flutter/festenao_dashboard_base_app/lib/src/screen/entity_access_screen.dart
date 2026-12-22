@@ -1,5 +1,6 @@
 import 'package:festenao_admin_base_app/l10n/app_intl.dart';
 import 'package:festenao_admin_base_app/view/access_view.dart';
+import 'package:festenao_admin_base_app/view/existing_access_dialog.dart';
 import 'package:festenao_common/festenao_api.dart';
 import 'package:festenao_dashboard_base_app/src/view/no_account_dialog.dart';
 import 'package:festenao_theme/design.dart';
@@ -282,18 +283,56 @@ class _DashboardEntityAccessScreenState
     }
   }
 
+  /// The person being added, [label], has the access [current] already: said,
+  /// and changed to [role] (the app roles kept) once confirmed only.
+  Future<void> _changeExisting(
+    String userId,
+    String label,
+    TkCmsCvUserAccessCommon current,
+    AdminAccessRole role,
+  ) async {
+    var intl = festenaoAdminAppIntl(context);
+    var next = _accessOf(role, current: current);
+    var currentLabel = adminAccessLabel(intl, current);
+    if (adminAccessSame(current, next)) {
+      await muiSnack(context, intl.accessExisting(label, currentLabel));
+      return;
+    }
+    if (!await showExistingAccessDialog(
+      context,
+      name: label,
+      current: currentLabel,
+      next: adminAccessLabel(intl, next),
+    )) {
+      return;
+    }
+    await _run(() async {
+      await _client.setEntityUserAccess(
+        entityId: widget.entityId,
+        userId: userId,
+        userAccess: next,
+      );
+      return intl.entityAccessRoleSet(label, role.label(intl));
+    });
+  }
+
   /// [email] given [role] right away when it has an account; otherwise
   /// invited, or given it at sign in, as asked.
   Future<void> _addEmail(String email, AdminAccessRole role) async {
     var intl = festenaoAdminAppIntl(context);
     var noAccount = false;
+    FsCmsEntitySetUserAccessApiResult<TkCmsFsEntity>? existing;
     await _run(() async {
       try {
-        var result = await _client.setEntityUserAccess(
+        var result = await _client.addEntityUserAccess(
           entityId: widget.entityId,
           email: email,
           userAccess: _accessOf(role),
         );
+        if (result.existing.v ?? false) {
+          existing = result;
+          return null;
+        }
         return intl.entityAccessRoleSet(
           result.name.v ?? result.email.v ?? email,
           role.label(intl),
@@ -306,7 +345,19 @@ class _DashboardEntityAccessScreenState
         rethrow;
       }
     });
-    if (!noAccount || !mounted) {
+    if (!mounted) {
+      return;
+    }
+    if (existing case var existing?) {
+      await _changeExisting(
+        existing.userId.v!,
+        existing.name.v ?? existing.email.v ?? email,
+        existing,
+        role,
+      );
+      return;
+    }
+    if (!noAccount) {
       return;
     }
     var choice = await showNoAccountDialog(
@@ -344,6 +395,14 @@ class _DashboardEntityAccessScreenState
   /// account exists either way).
   Future<void> _addUserId(String userId, AdminAccessRole role) async {
     var intl = festenaoAdminAppIntl(context);
+    // Listed already (its own access is not changed here: the server says
+    // it).
+    for (var member in _members) {
+      if (member.id == userId && userId != widget.userId) {
+        await _changeExisting(userId, member.label, member.access, role);
+        return;
+      }
+    }
     String? label;
     try {
       var info = await _client.getEntityUserInfo(
@@ -368,13 +427,19 @@ class _DashboardEntityAccessScreenState
         )) {
       return;
     }
+    // Given meanwhile by someone else.
+    FsCmsEntitySetUserAccessApiResult<TkCmsFsEntity>? existing;
     await _run(() async {
       try {
-        var result = await _client.setEntityUserAccess(
+        var result = await _client.addEntityUserAccess(
           entityId: widget.entityId,
           userId: userId,
           userAccess: _accessOf(role),
         );
+        if (result.existing.v ?? false) {
+          existing = result;
+          return null;
+        }
         return intl.entityAccessRoleSet(
           result.name.v ?? result.email.v ?? userId,
           role.label(intl),
@@ -386,6 +451,14 @@ class _DashboardEntityAccessScreenState
         rethrow;
       }
     });
+    if (existing case var existing? when mounted) {
+      await _changeExisting(
+        userId,
+        existing.name.v ?? existing.email.v ?? userId,
+        existing,
+        role,
+      );
+    }
   }
 
   /// [member] given [role], or its access removed (null) once confirmed.

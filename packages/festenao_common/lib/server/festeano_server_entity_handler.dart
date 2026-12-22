@@ -1391,6 +1391,9 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
   /// only the roles it may ([_requireRolesGrantable]) and changes a super
   /// admin only when it holds that role too (or is an app super admin).
   ///
+  /// With `addOnly`, an access the user has is not touched but answered
+  /// (`existing`): the caller may list it anyway.
+  ///
   /// The name and the email of the account are written in the access (both
   /// sides), for the admins listing it, and answered, when the caller may
   /// read them ([onGetUserInfoCommand]): an app admin, or an account that had
@@ -1444,6 +1447,14 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
         .fsEntityUserAccessRef(entityId, userId)
         .cast<TkCmsEditedFsUserAccess>()
         .get(firestore);
+    if ((query.addOnly.v ?? false) && current.exists && _givesAccess(current)) {
+      return FsCmsEntitySetUserAccessApiResult<T>()
+        ..userId.v = userId
+        ..name.setValue(user.displayName)
+        ..email.setValue(user.email)
+        ..existing.v = true
+        ..copyAccessFrom(current);
+    }
     // The roles added only: one the user holds is kept by anyone.
     await _requireRolesGrantable(
       entityId,
@@ -1486,6 +1497,13 @@ class FestenaoEntityHandler<T extends TkCmsFsEntity>
     );
     return result..copyAccessFrom(current);
   }
+
+  /// Whether [access] gives anything: a right or a role.
+  bool _givesAccess(TkCmsCvUserAccessCommon access) =>
+      access.isRead ||
+      access.isWrite ||
+      access.isAdmin ||
+      access.roles.any((role) => role.isNotEmpty);
 
   /// Handles the list email invites command (entity admin or app admin):
   /// the invites sent on the entity and what happened to them.

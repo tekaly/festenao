@@ -621,7 +621,8 @@ class FsCmsEntityGetUserInfoApiResult<T extends TkCmsFsEntity>
 /// API query for giving a user an access to an entity
 /// ([festenaoEntitySetUserAccessCommand]): the user by [userId] or, when not
 /// set, by [email] (an account must exist, `not-found` otherwise); the access
-/// given replaces the current one, no read access removes it.
+/// given replaces the current one ([addOnly] keeps it), no read access
+/// removes it.
 class FsCmsEntitySetUserAccessApiQuery<T extends TkCmsFsEntity> extends ApiQuery
     with TkCmsCvUserAccessMixin {
   /// The entity ID.
@@ -633,8 +634,20 @@ class FsCmsEntitySetUserAccessApiQuery<T extends TkCmsFsEntity> extends ApiQuery
   /// Its email, when [userId] is not set.
   final email = CvField<String>('email');
 
+  /// True to give the access to a user who has none only: one the user has is
+  /// left as it is, and answered
+  /// ([FsCmsEntitySetUserAccessApiResult.existing]). Ignored by a server
+  /// older than it, which replaces the access.
+  final addOnly = CvField<bool>('addOnly');
+
   @override
-  late final CvFields fields = [entityId, userId, email, ...userAccessFields];
+  late final CvFields fields = [
+    entityId,
+    userId,
+    email,
+    addOnly,
+    ...userAccessFields,
+  ];
 }
 
 /// API result for giving a user an access: the user found and its access
@@ -651,8 +664,19 @@ class FsCmsEntitySetUserAccessApiResult<T extends TkCmsFsEntity>
   /// Its email, null when none is set.
   final email = CvField<String>('email');
 
+  /// True when the user had an access already and nothing changed
+  /// ([FsCmsEntitySetUserAccessApiQuery.addOnly]): the access answered is the
+  /// one the user has, not the one asked. Null otherwise.
+  final existing = CvField<bool>('existing');
+
   @override
-  late final CvFields fields = [userId, name, email, ...userAccessFields];
+  late final CvFields fields = [
+    userId,
+    name,
+    email,
+    existing,
+    ...userAccessFields,
+  ];
 }
 
 /// API query for reading how many entities a user may create and created

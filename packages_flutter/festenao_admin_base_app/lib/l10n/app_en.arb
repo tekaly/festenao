@@ -809,6 +809,35 @@
   "@linkCopied": {
     "description": "Snack bar after copying a link"
   },
+  "accessExistingTitle": "Already has access",
+  "@accessExistingTitle": {
+    "description": "Title of the warning shown when adding a person who has an access already"
+  },
+  "accessExisting": "{name} already has access: {role}.",
+  "@accessExisting": {
+    "description": "A person being added has an access already, with its role",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "role": {
+        "type": "String"
+      }
+    }
+  },
+  "accessExistingChangeInformation": "Changing it replaces this role with: {role}.",
+  "@accessExistingChangeInformation": {
+    "description": "What changing the access a person already has does",
+    "placeholders": {
+      "role": {
+        "type": "String"
+      }
+    }
+  },
+  "accessExistingChange": "Change the access",
+  "@accessExistingChange": {
+    "description": "Button changing the access a person already has"
+  },
   "accessRemoveUser": "Remove the user",
   "@accessRemoveUser": {
     "description": "Title of the dialog removing a user access"

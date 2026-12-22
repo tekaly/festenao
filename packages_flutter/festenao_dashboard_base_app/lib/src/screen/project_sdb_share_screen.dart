@@ -1,6 +1,9 @@
 import 'package:barcode_widget/barcode_widget.dart';
 import 'package:festenao_admin_base_app/l10n/app_intl.dart';
 import 'package:festenao_admin_base_app/view/access_view.dart';
+import 'package:festenao_admin_base_app/view/existing_access_dialog.dart';
+import 'package:festenao_common/api/festenao_api_fs_entity.dart'
+    show FsCmsEntitySetUserAccessApiResult;
 import 'package:festenao_common/api/festenao_api_fs_entity_client.dart'
     show festenaoApiIsNotFoundError;
 import 'package:festenao_common/data/festenao_projects_sdb.dart';
@@ -210,6 +213,59 @@ class _ProjectSdbShareScreenState
     }
   }
 
+  /// [email], being added, has the access [current] already: said, and
+  /// changed to [role] (its app roles kept) once confirmed only.
+  Future<void> _changeExisting(
+    BuildContext context,
+    ProjectSdbShareScreenBloc bloc,
+    String email,
+    FsCmsEntitySetUserAccessApiResult<TkCmsFsEntity> current,
+    AdminAccessRole role,
+  ) async {
+    var intl = festenaoAdminAppIntl(context);
+    var name = current.name.v ?? email;
+    var flags = role.flags;
+    var next = TkCmsCvUserAccess()
+      ..read.v = flags.read
+      ..write.v = flags.write
+      ..admin.v = flags.admin
+      ..role.v = current.role.v
+      ..fixAccess();
+    var currentLabel = adminAccessLabel(intl, current);
+    if (adminAccessSame(current, next)) {
+      await muiSnack(context, intl.accessExisting(name, currentLabel));
+      return;
+    }
+    if (!await showExistingAccessDialog(
+          context,
+          name: name,
+          current: currentLabel,
+          next: adminAccessLabel(intl, next),
+        ) ||
+        !mounted) {
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await bloc.changeUserAccess(userId: current.userId.v!, userAccess: next);
+      _emailController.clear();
+      if (context.mounted) {
+        await muiSnack(
+          context,
+          intl.entityAccessRoleSet(name, role.label(intl)),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        await muiSnack(context, 'Error: $e');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
   /// Gives the email the chosen role right away when it has an account;
   /// otherwise proposes to send the invite, or to give it at sign in.
   Future<void> _addByEmail(
@@ -223,18 +279,24 @@ class _ProjectSdbShareScreenState
       return;
     }
     setState(() => _busy = true);
-    var flags = _role.flags;
+    var role = _role;
+    var flags = role.flags;
     var noAccount = false;
+    FsCmsEntitySetUserAccessApiResult<TkCmsFsEntity>? existing;
     try {
-      await bloc.addUserByEmail(
+      var result = await bloc.addUserByEmail(
         email: email,
         admin: flags.admin,
         write: flags.write,
         read: flags.read,
       );
-      _emailController.clear();
-      if (context.mounted) {
-        await muiSnack(context, intl.projectEmailAdded(email));
+      if (result.existing.v ?? false) {
+        existing = result;
+      } else {
+        _emailController.clear();
+        if (context.mounted) {
+          await muiSnack(context, intl.projectEmailAdded(email));
+        }
       }
     } catch (e) {
       if (festenaoApiIsNotFoundError(e)) {
@@ -247,7 +309,14 @@ class _ProjectSdbShareScreenState
         setState(() => _busy = false);
       }
     }
-    if (!noAccount || !context.mounted) {
+    if (!context.mounted) {
+      return;
+    }
+    if (existing != null) {
+      await _changeExisting(context, bloc, email, existing, role);
+      return;
+    }
+    if (!noAccount) {
       return;
     }
     var choice = await showNoAccountDialog(

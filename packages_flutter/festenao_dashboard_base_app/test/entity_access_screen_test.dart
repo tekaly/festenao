@@ -289,4 +289,50 @@ void main() {
     expect(find.text(invitedEmail), findsNothing);
     expect(find.text(intl.appAdminsNone), findsOneWidget);
   });
+
+  testWidgets('a person who has an access: warned, changed when asked', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => projectDb.setEntityUserAccess(
+        entityId: projectId,
+        userId: editorId,
+        userAccess: TkCmsEditedFsUserAccess()
+          ..grantAdminAccess()
+          ..role.v = 'volunteer'
+          ..name.v = 'Eddy Editor',
+      ),
+    );
+    var intl = await open(tester);
+    var admin = AdminAccessRole.admin.label(intl);
+    var reader = AdminAccessRole.reader.label(intl);
+    var warning = intl.accessExisting('Eddy Editor', '$admin · volunteer');
+    var change = find.widgetWithText(TextButton, intl.accessExistingChange);
+
+    // By email, cancelled: still an admin.
+    await add(tester, intl, editorEmail, AdminAccessRole.reader);
+    expect(find.text(warning), findsOneWidget);
+    expect(
+      find.text(intl.accessExistingChangeInformation('$reader · volunteer')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text(intl.cancelButtonLabel));
+    await settle(tester);
+    expect((await accessOf(tester, editorId))!.isAdmin, isTrue);
+
+    // The role they have: said, nothing to change.
+    await add(tester, intl, editorEmail, AdminAccessRole.admin);
+    expect(find.text(warning), findsOneWidget);
+    expect(change, findsNothing);
+
+    // By account id, changed: the app role kept, no other question.
+    await add(tester, intl, editorId, AdminAccessRole.reader);
+    expect(find.text(intl.entityAccessGive), findsNothing);
+    await tester.tap(change);
+    await settle(tester);
+    var access = (await accessOf(tester, editorId))!;
+    expect(access.isAdmin, isFalse);
+    expect(access.isRead, isTrue);
+    expect(access.roles, ['volunteer']);
+  });
 }
