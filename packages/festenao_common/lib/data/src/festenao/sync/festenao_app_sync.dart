@@ -43,9 +43,14 @@ class FestenaoAppSyncExport
     FestenaoDb db, {
     required this.fetchExport,
     required this.fetchExportMeta,
+    this.onlyNewer = false,
   }) {
     this.db = db;
   }
+
+  /// Never import an export of a source version below the local one: for the
+  /// content bundled in an app, older once a more recent one was downloaded.
+  final bool onlyNewer;
 
   /// Only sync if fetch export does not return null
   final FestenaoAppSyncFetchExport fetchExport;
@@ -58,8 +63,12 @@ class FestenaoAppSyncExport
     var meta = await db.getSyncMetaInfo();
     var newMeta = FestenaoExportMeta()..fromMap(await fetchExportMeta());
     var newLastChangeId = newMeta.lastChangeId.v!;
-    if ((meta?.sourceVersion.v != newMeta.sourceVersion.v) ||
-        (newMeta.lastChangeId.v! > (meta?.lastChangeId.v ?? 0))) {
+    var version = newMeta.sourceVersion.v ?? 0;
+    var localVersion = meta?.sourceVersion.v ?? 0;
+    var newerChange = newLastChangeId > (meta?.lastChangeId.v ?? 0);
+    if (onlyNewer
+        ? version > localVersion || (version == localVersion && newerChange)
+        : meta?.sourceVersion.v != newMeta.sourceVersion.v || newerChange) {
       if (_debug) {
         _log('importing data $newMeta');
       }

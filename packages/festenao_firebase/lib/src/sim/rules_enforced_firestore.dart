@@ -674,7 +674,7 @@ class RulesEnforcedDocumentSnapshot
 }
 
 /// A rules enforced query snapshot.
-class RulesEnforcedQuerySnapshot implements QuerySnapshot {
+class RulesEnforcedQuerySnapshot implements QuerySnapshotWithCacheInfo {
   /// The wrapped snapshot.
   final QuerySnapshot snapshot;
 
@@ -683,6 +683,9 @@ class RulesEnforcedQuerySnapshot implements QuerySnapshot {
 
   /// Creates a wrapper of [snapshot].
   RulesEnforcedQuerySnapshot(this.snapshot, this.enforcedFirestore);
+
+  @override
+  bool get isFromCache => snapshot.isFromCache;
 
   @override
   List<DocumentSnapshot> get docs => snapshot.docs
@@ -769,6 +772,15 @@ class RulesEnforcedWriteBatch implements WriteBatch {
   }
 }
 
+class _ReadAfterWriteException extends FirestoreException {
+  _ReadAfterWriteException(String path)
+    : super(
+        FirestoreErrorCode.failedPrecondition,
+        'Read of $path after a write in a transaction: Firestore requires all '
+        'reads to be executed before all writes',
+      );
+}
+
 /// A rules enforced transaction: reads are checked as they happen, writes
 /// are buffered and checked against the state before the transaction when
 /// the action completes (see [flush]).
@@ -788,6 +800,10 @@ class RulesEnforcedTransaction with TransactionMixin implements Transaction {
 
   @override
   Future<DocumentSnapshot> get(DocumentReference documentRef) async {
+    // The writes are buffered here: the wrapped transaction does not know.
+    if (_ops.isNotEmpty) {
+      throw _ReadAfterWriteException(documentRef.path);
+    }
     var snapshot = await transaction.get(_unwrapRef(documentRef));
     await enforcedFirestore.checkGet(
       documentRef.path,

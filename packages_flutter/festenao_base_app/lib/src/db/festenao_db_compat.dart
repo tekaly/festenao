@@ -274,9 +274,10 @@ Future<FesteanoAppDbDataContext> initWithAssetAndStorage({
   festenaoDb = useFestenaoDb ?? FestenaoDb(factory);
 
   if (useFestenaoDb == null) {
-    /// Init from asset first
+    /// Init from asset first, never over a more recent content.
     var appSync = FestenaoAppSyncExport(
       festenaoDb,
+      onlyNewer: true,
       fetchExport: (int changeId) async {
         try {
           var data = await rootBundle.loadString(assetsDataExportPath);

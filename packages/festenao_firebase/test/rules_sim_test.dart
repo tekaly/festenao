@@ -400,6 +400,40 @@ void main() {
       }
     });
 
+    test('a transaction reads before it writes', () async {
+      var rules = FirestoreRules();
+      rules.match('/t/{docId}', (m) {
+        m.allow([RulesMethod.read, RulesMethod.write], true);
+      });
+      var ctx = await FirestoreRulesSimTestContext.create(rules: rules);
+      try {
+        var ref = ctx.firestore.doc('t/a');
+        await ref.set({'v': 1});
+        await expectLater(
+          ctx.firestore.runTransaction((transaction) async {
+            transaction.set(ref, {'v': 2});
+            await transaction.get(ref);
+          }),
+          throwsA(
+            isA<FirestoreException>().having(
+              (e) => e.code,
+              'code',
+              FirestoreErrorCode.failedPrecondition,
+            ),
+          ),
+        );
+        expect((await ref.get()).data, {'v': 1});
+        await ctx.firestore.runTransaction((transaction) async {
+          var value = (await transaction.get(ref)).data['v'] as int;
+          transaction.set(ref, {'v': value + 1});
+        });
+        expect((await ref.get()).data, {'v': 2});
+        expect((await ctx.firestore.collection('t').get()).isFromCache, false);
+      } finally {
+        await ctx.close();
+      }
+    });
+
     test('error absorption', () async {
       var rules = FirestoreRules();
       rules.match('/t/{docId}', (m) {
