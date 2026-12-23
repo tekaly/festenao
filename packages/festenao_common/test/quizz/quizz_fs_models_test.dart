@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:festenao_common/festenao_firestore.dart';
 import 'package:festenao_common/festenao_quizz.dart';
 import 'package:test/test.dart';
@@ -104,35 +106,47 @@ void main() {
             },
             'answerDelayMs': 27,
             'points': 28,
+            'number': {
+              'min': 29.5,
+              'max': 30,
+              'step': 31.5,
+              'margin': 32,
+              'unit': {
+                'en': 'text_33',
+                'fr': 'text_34',
+                'es': 'text_35',
+                'de': 'text_36',
+              },
+            },
           },
         ],
-        'createdTimestamp': Timestamp(29, 0),
-        'preDelayMs': 30,
-        'answerDelayMs': 31,
-        'pauseDelayMs': 32,
-        'validationDelayMs': 33,
-        'questionCount': 34,
-        'questionWinningCount': 35,
-        'tags': ['text_36'],
-        'sessionId': 'text_37',
-        'type': 'text_38',
+        'createdTimestamp': Timestamp(37, 0),
+        'preDelayMs': 38,
+        'answerDelayMs': 39,
+        'pauseDelayMs': 40,
+        'validationDelayMs': 41,
+        'questionCount': 42,
+        'questionWinningCount': 43,
+        'tags': ['text_44'],
+        'sessionId': 'text_45',
+        'type': 'text_46',
         'title': {
-          'en': 'text_39',
-          'fr': 'text_40',
-          'es': 'text_41',
-          'de': 'text_42',
+          'en': 'text_47',
+          'fr': 'text_48',
+          'es': 'text_49',
+          'de': 'text_50',
         },
         'subtitle': {
-          'en': 'text_43',
-          'fr': 'text_44',
-          'es': 'text_45',
-          'de': 'text_46',
+          'en': 'text_51',
+          'fr': 'text_52',
+          'es': 'text_53',
+          'de': 'text_54',
         },
         'image': {
-          'url': 'text_47',
-          'width': 48,
-          'height': 49,
-          'credit': 'text_50',
+          'url': 'text_55',
+          'width': 56,
+          'height': 57,
+          'credit': 'text_58',
         },
       });
       var quiz = FsQuiz()
@@ -250,6 +264,153 @@ void main() {
       expect(none.isCorrectAnswer([]), isFalse);
       expect(quiz.isQuestionCorrectAnswer('one', ['B']), isTrue);
       expect(quiz.isQuestionCorrectAnswer('other', ['B']), isFalse);
+    });
+    test('FsQuiz number, order and typed', () {
+      var quiz = FsQuiz()
+        ..uid.v = '1'
+        ..questions.v = [
+          CvQuizEncodedQuestion()
+            ..questionId.v = 'number'
+            ..type.v = quizQuestionTypeNumber
+            ..points.v = 10
+            ..correctAnswerId.v = quizzNumberToText(330)
+            ..number.v = (CvQuizNumber()
+              ..min.v = 100
+              ..max.v = 500
+              ..step.v = 1
+              ..margin.v = 20
+              ..unit.v = (CvLocalizedText()..en.v = 'm')),
+          CvQuizEncodedQuestion()
+            ..questionId.v = 'order'
+            ..type.v = quizQuestionTypeOrder
+            ..points.v = 10
+            ..correctAnswerIds.v = ['C', 'A', 'D', 'B'],
+          CvQuizEncodedQuestion()
+            ..questionId.v = 'typed'
+            ..type.v = quizQuestionTypeTyped
+            ..correctTexts.v = [
+              CvLocalizedText()
+                ..en.v = 'London, UK & more'
+                ..fr.v = 'Londres 100 %',
+              CvLocalizedText()..en.v = 'Straße',
+            ],
+          CvQuizEncodedQuestion()
+            ..questionId.v = 'later'
+            ..type.v = 'a_later_one'
+            ..correctAnswerId.v = 'A',
+        ]
+        ..createdTimestamp.v = Timestamp(1, 2);
+      var map = quiz.toMap();
+      // The right answers encrypted, nothing in clear.
+      for (var (index, field) in ['number', null, null].indexed) {
+        expect(
+          ((map['questions'] as List)[index] as Map).keys,
+          unorderedEquals([
+            'id',
+            'type',
+            'correctAnswerIdEnc',
+            if (index < 2) 'points',
+            ?field,
+          ]),
+        );
+      }
+      expect(jsonEncode((map['questions'] as List)[0]), isNot(contains('330')));
+      expect(jsonEncode(map['questions']), isNot(contains('Lond')));
+
+      quiz = FsQuiz()..fromMap(map);
+      expect(quiz.toMap(), map);
+      var [number, order, typed, later] = quiz.questions.v!;
+      expect(
+        [for (var question in quiz.questions.v!) question.questionType],
+        [
+          QuizzQuestionType.number,
+          QuizzQuestionType.order,
+          QuizzQuestionType.typed,
+          QuizzQuestionType.single,
+        ],
+      );
+      expect(later.isCorrectAnswer(['A']), isTrue);
+
+      expect(number.correctNumber, 330);
+      expect(order.correctNumber, isNull);
+      // Correct up to 20 away, then less and less up to 80 more.
+      for (var (given, correct, points) in [
+        ('330', true, 10),
+        ('350', true, 10),
+        ('310.0', true, 10),
+        ('351', false, 9),
+        ('390', false, 5),
+        ('429', false, 0),
+        ('430', false, 0),
+        ('100', false, 0),
+        ('x', false, 0),
+        ('Infinity', false, 0),
+      ]) {
+        expect(number.isCorrectAnswer([given]), correct, reason: given);
+        expect(number.answerPoints([given]), points, reason: given);
+      }
+      expect(number.isCorrectAnswer([]), isFalse);
+      expect(number.isCorrectAnswer(['330', '331']), isFalse);
+
+      expect(order.correctAnswerIds.v, ['C', 'A', 'D', 'B']);
+      for (var (given, correct, points) in [
+        ('CADB', true, 10),
+        ('CABD', false, 2),
+        ('CDAB', false, 2),
+        ('ACBD', false, 0),
+        ('CA', false, 2),
+        ('CADBA', false, 5),
+        ('', false, 0),
+      ]) {
+        expect(order.isCorrectAnswer(given.split('')), correct, reason: given);
+        expect(order.answerPoints(given.split('')), points, reason: given);
+      }
+
+      expect(typed.correctTexts.v!.map((text) => text.toMap()), [
+        {'en': 'London, UK & more', 'fr': 'Londres 100 %'},
+        {'en': 'Straße'},
+      ]);
+      expect(typed.isCorrectAnswer(['londres 100']), isTrue);
+      expect(typed.isCorrectAnswer(['strasse']), isTrue);
+      expect(typed.isCorrectAnswer(['Paris']), isFalse);
+      expect(typed.isCorrectAnswer([]), isFalse);
+      // Nothing for a single point.
+      expect(
+        (typed.answerPoints(['x']), typed.answerPoints(['strasse'])),
+        (0, 1),
+      );
+      expect(
+        quiz.isQuestionCorrectAnswer('order', ['A', 'B', 'C', 'D']),
+        false,
+      );
+    });
+    test('a number close to its margin, in decimals', () {
+      var question = CvQuizEncodedQuestion()
+        ..type.v = quizQuestionTypeNumber
+        ..correctAnswerId.v = quizzNumberToText(3.1)
+        ..number.v = (CvQuizNumber()
+          ..min.v = 2
+          ..max.v = 4
+          ..step.v = .1
+          ..margin.v = .1);
+      expect(question.isCorrectAnswer([quizzNumberToText(2 + 12 * .1)]), true);
+      expect(question.isCorrectAnswer(['3.0']), true);
+      expect(question.isCorrectAnswer(['3.3']), false);
+      // Without a margin.
+      question.number.v!.margin.v = null;
+      expect(question.isCorrectAnswer([quizzNumberToText(2 + 11 * .1)]), true);
+      expect(question.isCorrectAnswer(['3.2']), false);
+    });
+    test('quizzNumberToText', () {
+      expect([0, 1969, 1969.0, -5, 3.14, -0.5, 1e6].map(quizzNumberToText), [
+        '0',
+        '1969',
+        '1969',
+        '-5',
+        '3.14',
+        '-0.5',
+        '1000000',
+      ]);
     });
     test('FsQuizPlayer', () {
       expect((FsQuizPlayer()..fillModel(fillOptions)).toMap(), {

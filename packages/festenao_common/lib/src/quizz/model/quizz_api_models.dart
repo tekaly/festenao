@@ -27,7 +27,9 @@ class CvQuizPlayerAnswer extends CvModelBase {
   /// The question id.
   late final questionId = CvField<String>('questionId');
 
-  /// The answer id, null if not answered.
+  /// The answer id, null if not answered; the number or the text given when
+  /// there are no answers to choose from ([quizQuestionTypeNumber],
+  /// [quizQuestionTypeTyped]).
   late final answerId = CvField<String>('answerId');
 
   /// The time taken to answer.
@@ -37,7 +39,8 @@ class CvQuizPlayerAnswer extends CvModelBase {
   late final correct = CvField<bool>('correct');
 
   /// The answer ids of a question where several can be chosen
-  /// ([quizQuestionTypeMultiple]), [answerId] being null then.
+  /// ([quizQuestionTypeMultiple]), or put in order ([quizQuestionTypeOrder]),
+  /// [answerId] being null then.
   late final answerIds = CvListField<String>('answerIds');
 
   @override

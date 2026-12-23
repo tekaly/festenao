@@ -12,6 +12,16 @@ const quizTypeTv = 'tv';
 /// (a single choice when the type is absent).
 const quizQuestionTypeMultiple = 'multiple';
 
+/// Question type: a number to find in a range, close enough to the correct
+/// one.
+const quizQuestionTypeNumber = 'number';
+
+/// Question type: the answers are items to put in order.
+const quizQuestionTypeOrder = 'order';
+
+/// Question type: the answer is typed.
+const quizQuestionTypeTyped = 'typed';
+
 /// Quiz status: created, not started yet.
 const quizStatusIdle = 'idle';
 

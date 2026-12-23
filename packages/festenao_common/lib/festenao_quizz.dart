@@ -36,3 +36,5 @@ export 'src/quizz/quizz_progress_controller.dart';
 export 'src/quizz/quizz_server_handler.dart';
 export 'src/quizz/quizz_text.dart';
 export 'src/quizz/quizz_time_service.dart';
+export 'src/quizz/quizz_typed_answer.dart'
+    show quizzIsTypedAnswer, quizzNormalizeTypedAnswer;

@@ -221,6 +221,102 @@ Future<void> main() async {
     expect((none.score.v, none.correctCount.v), (0, 0));
   }, timeout: const Timeout(Duration(seconds: 30)));
 
+  test('a number, an order and a typed answer', () async {
+    await database
+        .fsQuiz('kinds')
+        .set(
+          firestore,
+          FsQuiz()
+            ..uid.v = 'u'
+            ..type.v = quizTypeTv
+            ..questions.v = [
+              CvQuizEncodedQuestion()
+                ..questionId.v = 'q1'
+                ..type.v = quizQuestionTypeNumber
+                ..correctAnswerId.v = '1969'
+                ..points.v = 10
+                ..number.v = (CvQuizNumber()
+                  ..min.v = 1900
+                  ..max.v = 2000
+                  ..step.v = 1
+                  ..margin.v = 5),
+              CvQuizEncodedQuestion()
+                ..questionId.v = 'q2'
+                ..type.v = quizQuestionTypeOrder
+                ..correctAnswerIds.v = ['B', 'A', 'C']
+                ..points.v = 10,
+              CvQuizEncodedQuestion()
+                ..questionId.v = 'q3'
+                ..type.v = quizQuestionTypeTyped
+                ..correctTexts.v = [
+                  CvLocalizedText()
+                    ..en.v = 'London, UK'
+                    ..fr.v = 'Londres',
+                ],
+            ],
+        );
+    Future<(int?, int?, int?)> result(
+      String username, {
+      String? number,
+      List<String>? order,
+      String? typed,
+    }) async {
+      var playerId = await send(
+        tvQuery('kinds')
+          ..username.v = username
+          ..answers.v = [
+            CvQuizPlayerAnswer()
+              ..questionId.v = 'q1'
+              ..answerId.v = number
+              ..elapsedMs.v = 100,
+            CvQuizPlayerAnswer()
+              ..questionId.v = 'q2'
+              ..answerIds.v = order
+              ..elapsedMs.v = 20,
+            CvQuizPlayerAnswer()
+              ..questionId.v = 'q3'
+              ..answerId.v = typed
+              ..elapsedMs.v = 3,
+          ],
+      );
+      var player = await database
+          .fsQuizPlayer('kinds', playerId)
+          .get(firestore);
+      return (player.score.v, player.correctCount.v, player.elapsedMs.v);
+    }
+
+    expect(
+      await result(
+        'right',
+        number: '1964',
+        order: ['B', 'A', 'C'],
+        typed: 'londre',
+      ),
+      (21, 3, 123),
+    );
+    // 5 years out of the 20 that are near; one item in its place out of 3.
+    expect(
+      await result(
+        'near',
+        number: '1979',
+        order: ['B', 'C', 'A'],
+        typed: 'Paris',
+      ),
+      (8, 0, 120),
+    );
+    expect(await result('wrong', number: '1920', order: ['A', 'C', 'B']), (
+      0,
+      0,
+      0,
+    ));
+    expect(await result('odd', number: 'NaN', order: ['B'], typed: ''), (
+      1,
+      0,
+      20,
+    ));
+    expect(await result('nothing'), (0, 0, 0));
+  }, timeout: const Timeout(Duration(seconds: 30)));
+
   test('a negative elapsedMs is stored as 0', () async {
     var playerId = await send(
       tvQuery('tv1')

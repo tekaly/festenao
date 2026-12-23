@@ -3,6 +3,7 @@ import 'dart:math';
 import '../import.dart';
 import '../quizz_constant.dart';
 import '../quizz_encrypt.dart';
+import '../quizz_typed_answer.dart';
 
 var _builderInitialized = false;
 
@@ -16,6 +17,7 @@ void initQuizzFsBuilders() {
   cvAddConstructors([
     CvLocalizedText.new,
     CvQuizImage.new,
+    CvQuizNumber.new,
     CvAnswer.new,
     CvQuestion.new,
     CvQuizEncodedQuestion.new,
@@ -71,6 +73,69 @@ class CvQuizImage extends CvModelBase {
   @override
   late final fields = [url, width, height, credit];
 }
+
+/// What a question whose answer is a number ([quizQuestionTypeNumber]) lets
+/// one choose from, and how close is right. Nothing here tells the number.
+class CvQuizNumber extends CvModelBase {
+  /// The lowest number that can be given.
+  late final min = CvField<num>('min');
+
+  /// The highest number that can be given.
+  late final max = CvField<num>('max');
+
+  /// The step between two numbers that can be given, from [min].
+  late final step = CvField<num>('step');
+
+  /// How far from the correct number an answer is still correct, 0 when
+  /// absent.
+  late final margin = CvField<num>('margin');
+
+  /// What is counted (optional): `m`, `years`.
+  late final unit = CvModelField<CvLocalizedText>('unit');
+
+  @override
+  late final fields = [min, max, step, margin, unit];
+}
+
+/// The part of its range, over the margin, where a number that is not correct
+/// is near enough for a part of the points.
+const quizNumberNearShare = .2;
+
+/// How a question is answered.
+enum QuizzQuestionType {
+  /// One of its answers is chosen.
+  single(null),
+
+  /// Several of its answers can be chosen.
+  multiple(quizQuestionTypeMultiple),
+
+  /// A number is given, in the range of [CvQuizNumber].
+  number(quizQuestionTypeNumber),
+
+  /// All its answers are given, in order.
+  order(quizQuestionTypeOrder),
+
+  /// The answer is typed.
+  typed(quizQuestionTypeTyped);
+
+  /// The type in a question ([CvQuestionEncodedMixin.type]).
+  final String? type;
+
+  const QuizzQuestionType(this.type);
+
+  /// The one of [type], [single] when absent or unknown.
+  static QuizzQuestionType of(String? type) => values.firstWhere(
+    (questionType) => questionType.type == type,
+    orElse: () => single,
+  );
+}
+
+/// The text of [number] as an answer gives it, the same everywhere: `1969`,
+/// `3.14`.
+String quizzNumberToText(num number) =>
+    number == number.truncateToDouble() && number.abs() < 1e15
+    ? number.toInt().toString()
+    : number.toString();
 
 /// A possible answer of a question.
 class CvAnswer extends CvModelBase {
@@ -174,14 +239,34 @@ mixin CvQuestionEncodedMixin {
   /// ([quizQuestionTypeMultiple]), set manually upon decoding, never
   /// serialized: encrypted together in [correctAnswerIdEnc]. Null when the
   /// question has a single one, [correctAnswerId].
+  ///
+  /// All the answers, in the correct order, for [quizQuestionTypeOrder].
   late final correctAnswerIds = CvListField<String>('correctAnswerIdsDec');
 
-  /// The question type, null for a single choice,
-  /// [quizQuestionTypeMultiple] when several answers can be chosen.
+  /// The answers accepted when it is typed ([quizQuestionTypeTyped]), in any
+  /// of their languages, the one to show first; set manually upon decoding,
+  /// never serialized: encrypted together in [correctAnswerIdEnc].
+  late final correctTexts = CvModelListField<CvLocalizedText>(
+    'correctTextsDec',
+  );
+
+  /// The question type, null for a single choice, see [QuizzQuestionType].
   late final type = CvField<String>('type');
+
+  /// The numbers that can be given ([quizQuestionTypeNumber]).
+  late final number = CvModelField<CvQuizNumber>('number');
+
+  /// How the question is answered.
+  QuizzQuestionType get questionType => QuizzQuestionType.of(type.v);
 
   /// True when several answers can be chosen.
   bool get isMultiple => type.v == quizQuestionTypeMultiple;
+
+  /// The correct number ([quizQuestionTypeNumber]), encrypted as
+  /// [correctAnswerId] is; null when unknown.
+  num? get correctNumber => questionType == QuizzQuestionType.number
+      ? _parseNumber(correctAnswerId.v)
+      : null;
 
   /// All the correct answer ids, one or several, empty when unknown.
   Set<String> get allCorrectAnswerIds => {
@@ -190,13 +275,87 @@ mixin CvQuestionEncodedMixin {
   };
 
   /// True when [answerIds] are exactly the correct answers: none missing,
-  /// none in excess.
+  /// none in excess, in the correct order when they are to put in order.
+  ///
+  /// A number ([quizzNumberToText]) or a typed text is given as a single
+  /// answer: close enough to the correct number, or one of the accepted texts
+  /// ([quizzIsTypedAnswer]).
   bool isCorrectAnswer(Iterable<String> answerIds) {
-    var given = answerIds.toSet();
-    var correct = allCorrectAnswerIds;
-    return correct.isNotEmpty &&
-        given.length == correct.length &&
-        given.containsAll(correct);
+    switch (questionType) {
+      case QuizzQuestionType.single || QuizzQuestionType.multiple:
+        var given = answerIds.toSet();
+        var correct = allCorrectAnswerIds;
+        return correct.isNotEmpty &&
+            given.length == correct.length &&
+            given.containsAll(correct);
+      case QuizzQuestionType.order:
+        var correct = correctAnswerIds.v ?? const <String>[];
+        return correct.isNotEmpty &&
+            answerIds.length == correct.length &&
+            _inPlaceCount(answerIds) == correct.length;
+      case QuizzQuestionType.number:
+        var distance = _numberDistance(answerIds);
+        return distance != null && distance <= 0;
+      case QuizzQuestionType.typed:
+        var given = answerIds.singleOrNull;
+        return given != null &&
+            [
+              for (var text in correctTexts.v ?? const <CvLocalizedText>[])
+                for (var field in text.fields) field.v as String?,
+            ].nonNulls.any((accepted) => quizzIsTypedAnswer(given, accepted));
+    }
+  }
+
+  /// The part of the points that [answerIds] give: 1 when correct
+  /// ([isCorrectAnswer]), 0 when wrong. In between for a number near the
+  /// correct one (less and less up to [quizNumberNearShare] of the range) and
+  /// for an order partly right (half of the part of the answers in their
+  /// place).
+  double answerShare(Iterable<String> answerIds) {
+    if (isCorrectAnswer(answerIds)) {
+      return 1;
+    }
+    switch (questionType) {
+      case QuizzQuestionType.single ||
+          QuizzQuestionType.multiple ||
+          QuizzQuestionType.typed:
+        return 0;
+      case QuizzQuestionType.order:
+        var count = correctAnswerIds.v?.length ?? 0;
+        return count == 0 ? 0 : _inPlaceCount(answerIds) / count / 2;
+      case QuizzQuestionType.number:
+        var distance = _numberDistance(answerIds);
+        var near = _numberRange * quizNumberNearShare;
+        return distance == null || distance >= near ? 0 : 1 - distance / near;
+    }
+  }
+
+  num get _numberRange => (number.v?.max.v ?? 0) - (number.v?.min.v ?? 0);
+
+  /// How far over the margin the number given is, 0 or less within it, null
+  /// when it is not a number.
+  num? _numberDistance(Iterable<String> answerIds) {
+    var given = _parseNumber(answerIds.singleOrNull);
+    var correct = correctNumber;
+    if (given == null || correct == null) {
+      return null;
+    }
+    var distance = (given - correct).abs() - (number.v?.margin.v ?? 0);
+    // Not what is lost in the decimals: 0.3 is 0.1 + 0.2.
+    return distance <= _numberRange * 1e-9 ? 0 : distance;
+  }
+
+  /// The number of [answerIds] in their correct place.
+  int _inPlaceCount(Iterable<String> answerIds) {
+    var correct = correctAnswerIds.v ?? const <String>[];
+    return answerIds.indexed
+        .where((given) => correct.elementAtOrNull(given.$1) == given.$2)
+        .length;
+  }
+
+  static num? _parseNumber(String? text) {
+    var number = num.tryParse(text ?? '');
+    return number != null && number.isFinite ? number : null;
   }
 }
 
@@ -224,6 +383,11 @@ class CvQuizEncodedQuestion extends CvModelBase
   /// never negative.
   int get pointsOrDefault => max(points.v ?? 1, 0);
 
+  /// The points that [answerIds] give, whole: all of them when correct, those
+  /// of its [answerShare] otherwise (none when they make less than one).
+  int answerPoints(Iterable<String> answerIds) =>
+      (pointsOrDefault * answerShare(answerIds) + 1e-9).floor();
+
   @override
   late final fields = [
     questionId,
@@ -234,6 +398,7 @@ class CvQuizEncodedQuestion extends CvModelBase
     image,
     answerDelayMs,
     points,
+    number,
   ];
 }
 
@@ -300,6 +465,18 @@ class QuizEncodedCodec with Codec<String, String> {
   /// Decodes all the correct answer ids of a value, one or several.
   List<String> decodeAll(String encoded) =>
       (decoder as _FromConverter).convertAll(encoded);
+
+  /// Encodes the accepted [texts] of a typed answer in one value.
+  String encodeTexts(List<CvLocalizedText> texts) => encode(
+    // No comma left: it separates the ids.
+    Uri.encodeComponent(jsonEncode([for (var text in texts) text.toMap()])),
+  );
+
+  /// Decodes the texts of [encodeTexts].
+  List<CvLocalizedText> decodeTexts(String encoded) =>
+      (jsonDecode(Uri.decodeComponent(decode(encoded))) as List)
+          .map((map) => CvLocalizedText()..fromMap(map as Map))
+          .toList();
 }
 
 /// Encodes the correct answers before `toMap`, decodes them after `fromMap`.
@@ -317,6 +494,12 @@ mixin CvQuizWithQuestionsMixin implements CvQuizWithQuestions {
 
     questions.v?.forEach((question) {
       try {
+        if (question.questionType == QuizzQuestionType.typed) {
+          question.correctAnswerIdEnc.v = codec.encodeTexts(
+            question.correctTexts.v!,
+          );
+          return;
+        }
         var answerIds = question.correctAnswerIds.v;
         question.correctAnswerIdEnc.v = answerIds?.isNotEmpty ?? false
             ? codec.encodeAll(answerIds!)
@@ -331,6 +514,12 @@ mixin CvQuizWithQuestionsMixin implements CvQuizWithQuestions {
 
     questions.v?.forEach((question) {
       try {
+        if (question.questionType == QuizzQuestionType.typed) {
+          question.correctTexts.v = codec.decodeTexts(
+            question.correctAnswerIdEnc.v!,
+          );
+          return;
+        }
         var answerIds = codec.decodeAll(question.correctAnswerIdEnc.v!);
         question.correctAnswerId.v = answerIds.first;
         if (answerIds.length > 1) {
@@ -648,7 +837,8 @@ class FsQuizPlayer extends CvFirestoreDocumentBase
   late final avatar = CvField<String>('avatar');
 
   /// The score: the points of the correct answers, 1 each unless the
-  /// question says otherwise ([CvQuizEncodedQuestion.points]).
+  /// question says otherwise ([CvQuizEncodedQuestion.points]), and those of
+  /// the near ones ([CvQuizEncodedQuestion.answerPoints]).
   late final score = CvField<int>('score');
 
   /// The number of correct answers; absent from an older result, [score]
@@ -661,7 +851,7 @@ class FsQuizPlayer extends CvFirestoreDocumentBase
   /// Local start time of the player.
   late final localTimestamp = CvField<Timestamp>('localTimestamp');
 
-  /// Total elapsed time for the correct answers.
+  /// Total elapsed time for the answers that gave points.
   late final elapsedMs = CvField<int>('elapsedMs');
 
   /// The rank, set once.

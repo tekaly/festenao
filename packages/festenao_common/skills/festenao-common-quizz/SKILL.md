@@ -109,6 +109,21 @@ player side being an app of its own.
   `isCorrectAnswer`/`FsQuiz.isQuestionCorrectAnswer` (exactly the correct
   ones, what the server scores). The question bank (`FsQuestion`) and the
   widgets below only do the single one.
+* Three more kinds with `type` (`questionType`, a `QuizzQuestionType`), the
+  right answer encrypted in the same field:
+  `quizQuestionTypeNumber` (a number of the range of `number`, a
+  `CvQuizNumber`: `min`, `max`, `step`, `margin`, `unit`; the right one is
+  `correctAnswerId`, written and given with `quizzNumberToText`, read with
+  `correctNumber`), `quizQuestionTypeOrder` (`answers` are items, all of them
+  in `correctAnswerIds` in the right order; store them shuffled) and
+  `quizQuestionTypeTyped` (`correctTexts`, the accepted texts, in any of
+  their languages). A player gives a number or a text in `answerId`, an order
+  in `answerIds`. `isCorrectAnswer` knows them all: a number within the
+  margin, a text without its case, accents, punctuation, leading article,
+  with one wrong letter from 5 letters (`quizzIsTypedAnswer`).
+* A near number or an order partly right gives a part of the points, whole
+  (`answerPoints`, from `answerShare`): nothing for a question of 1 point. It
+  adds to `score` and `elapsedMs`, never to `correctCount`.
 * A question may have its own `points` (`pointsOrDefault`, 1 without, never
   negative). The `score` of a result (`FsQuizPlayer`) is the sum of the
   points, `correctCount` the number of correct answers (absent from a result

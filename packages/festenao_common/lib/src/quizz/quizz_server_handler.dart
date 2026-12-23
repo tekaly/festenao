@@ -189,11 +189,19 @@ class QuizzServerHandler
       if (answeredQuestionIds.length > playerQuestionCount) {
         throw ArgumentError('Too many answers for quiz $quizId');
       }
-      // Correct? Exactly the correct answers when there are several.
+      // Correct? Exactly the correct answers when there are several. A near
+      // one can give a part of the points.
       var question = quiz.getQuestionOrNull(questionId);
-      if (question != null && question.isCorrectAnswer(answer.allAnswerIds)) {
-        score += question.pointsOrDefault;
-        correctCount++;
+      if (question == null) {
+        continue;
+      }
+      var correct = question.isCorrectAnswer(answer.allAnswerIds);
+      var points = question.answerPoints(answer.allAnswerIds);
+      if (correct || points > 0) {
+        score += points;
+        if (correct) {
+          correctCount++;
+        }
         // A negative time counts as 0 (it would rank first on ties).
         elapsedMs += max(answer.elapsedMs.v ?? 0, 0);
       }

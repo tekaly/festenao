@@ -66,7 +66,8 @@ class CvPrefsQuizPlayerAnswer extends CvModelBase {
   /// The question id.
   late final questionId = CvField<String>('questionId');
 
-  /// The answer id, null if not answered.
+  /// The answer id, null if not answered; the number or the text given when
+  /// there are no answers to choose from.
   late final answerId = CvField<String>('answerId');
 
   /// The time taken to answer.
@@ -79,11 +80,12 @@ class CvPrefsQuizPlayerAnswer extends CvModelBase {
   late final correct = CvField<bool>('correct');
 
   /// The answer ids of a question where several can be chosen
-  /// ([quizQuestionTypeMultiple]), [answerId] being null then.
+  /// ([quizQuestionTypeMultiple]), or put in order ([quizQuestionTypeOrder]),
+  /// [answerId] being null then.
   late final answerIds = CvListField<String>('answerIds');
 
-  /// True while the player can still change [answerIds] (local only): they
-  /// are the answer if the time is up before they confirm it.
+  /// True while the player can still change the answer (local only): it is
+  /// their answer if the time is up before they confirm it.
   late final pending = CvField<bool>('pending');
 
   @override
