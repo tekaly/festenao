@@ -13,6 +13,50 @@ Future<void> main() async {
       projectId: 'p1',
     ),
   );
+  group('clock', () {
+    CvQuizEncodedQuestion question(String id, {int? answerDelayMs}) =>
+        CvQuizEncodedQuestion()
+          ..questionId.v = id
+          ..answerDelayMs.setValue(answerDelayMs);
+    QuizRunnerStateCache cache(List<CvQuizEncodedQuestion> questions) =>
+        QuizRunnerStateCache.typed(
+          quiz: databaseService.fsQuiz('clock').cv()
+            ..type.v = quizTypeTv
+            ..preDelayMs.v = 100
+            ..answerDelayMs.v = 1000
+            ..pauseDelayMs.v = 10
+            ..questions.v = questions,
+        );
+
+    test('the same time for every question', () {
+      var same = cache([question('1'), question('2'), question('3')]);
+      expect(same.questionMsStarts, [100, 1110, 2120, 3120]);
+      expect(same.getQuestionAnswerDurationMs(1), 1000);
+      expect(cache([]).questionMsStarts, [100]);
+    });
+
+    test('questions with their own time', () {
+      var own = cache([
+        question('1', answerDelayMs: 300),
+        question('2'),
+        // Not a time.
+        question('3', answerDelayMs: 0),
+        question('4', answerDelayMs: 5000),
+      ]);
+      expect(own.questionMsStarts, [100, 410, 1420, 2430, 7430]);
+      expect(
+        [for (var i = 0; i < 4; i++) own.getQuestionAnswerDurationMs(i)],
+        [300, 1000, 1000, 5000],
+      );
+      // The first question, its pause, the second one.
+      expect(own.getQuestionAnswerRemainingMs(0, 399), 1);
+      expect(own.getQuestionAnswerRemainingMs(0, 405), -5);
+      expect(own.getQuestionAnswerRemainingMs(1, 410), 1000);
+      expect(own.getQuestionPauseDurationMs(0), 10);
+      expect(own.getQuestionPauseDurationMs(3), 0);
+    });
+  });
+
   group('score_controller', () {
     test('waitForPlayerResults no player', () async {
       var controllerId = '1';

@@ -135,6 +135,7 @@ class QuizzServerHandler
     var databaseService = await getDatabase(apiRequest, query);
     var now = DateTime.timestamp();
     var score = 0;
+    var correctCount = 0;
     var elapsedMs = 0;
 
     var gdWinning = false;
@@ -189,8 +190,10 @@ class QuizzServerHandler
         throw ArgumentError('Too many answers for quiz $quizId');
       }
       // Correct? Exactly the correct answers when there are several.
-      if (quiz.isQuestionCorrectAnswer(questionId, answer.allAnswerIds)) {
-        score++;
+      var question = quiz.getQuestionOrNull(questionId);
+      if (question != null && question.isCorrectAnswer(answer.allAnswerIds)) {
+        score += question.pointsOrDefault;
+        correctCount++;
         // A negative time counts as 0 (it would rank first on ties).
         elapsedMs += max(answer.elapsedMs.v ?? 0, 0);
       }
@@ -204,7 +207,7 @@ class QuizzServerHandler
       );
 
       /// We need at least the wanted count to win.
-      if (score >= winningCount) {
+      if (correctCount >= winningCount) {
         gdWinning = true;
       }
     }
@@ -283,6 +286,7 @@ class QuizzServerHandler
         ..username.fromCvField(query.username)
         ..avatar.fromCvField(query.avatar)
         ..score.v = score
+        ..correctCount.v = correctCount
         ..elapsedMs.v = elapsedMs
         ..localTimestamp.setValue(localTimestamp);
 

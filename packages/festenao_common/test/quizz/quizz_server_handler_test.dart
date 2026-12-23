@@ -182,6 +182,45 @@ Future<void> main() async {
     expect(await score('none', []), 1);
   }, timeout: const Timeout(Duration(seconds: 30)));
 
+  test('the points of the questions', () async {
+    await database
+        .fsQuiz('points')
+        .set(
+          firestore,
+          FsQuiz()
+            ..uid.v = 'u'
+            ..type.v = quizTypeTv
+            ..questions.v = [
+              for (var (index, points) in [null, 3, 0, -2].indexed)
+                CvQuizEncodedQuestion()
+                  ..questionId.v = 'q${index + 1}'
+                  ..correctAnswerId.v = 'A'
+                  ..points.setValue(points),
+            ],
+        );
+    Future<FsQuizPlayer> player(String username, String answers) async {
+      var playerId = await send(
+        tvQuery('points')
+          ..username.v = username
+          ..answers.v = [
+            for (var (index, answerId) in answers.split('').indexed)
+              CvQuizPlayerAnswer()
+                ..questionId.v = 'q${index + 1}'
+                ..answerId.v = answerId
+                ..elapsedMs.v = 100,
+          ],
+      );
+      return await database.fsQuizPlayer('points', playerId).get(firestore);
+    }
+
+    var all = await player('all', 'AAAA');
+    expect((all.score.v, all.correctCount.v, all.elapsedMs.v), (4, 4, 400));
+    var second = await player('second', 'BABB');
+    expect((second.score.v, second.correctCount.v), (3, 1));
+    var none = await player('none', 'BBBB');
+    expect((none.score.v, none.correctCount.v), (0, 0));
+  }, timeout: const Timeout(Duration(seconds: 30)));
+
   test('a negative elapsedMs is stored as 0', () async {
     var playerId = await send(
       tvQuery('tv1')

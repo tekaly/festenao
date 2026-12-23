@@ -75,7 +75,8 @@ void testQuizzServerGroup(Future<QuizzTestContext> Function() initContext) {
       var playerId = response.playerId.v!;
 
       var player = await database.fsQuizPlayer(quizId, playerId).get(firestore);
-      expect(player.toMap(), {
+      // Not `correctCount`: a deployed server from before does not write it.
+      expect(player.toMap()..remove(fsQuizPlayerModel.correctCount.name), {
         'username': 'u1',
         'avatar': 'v1',
         'score': 1,
@@ -95,7 +96,7 @@ void testQuizzServerGroup(Future<QuizzTestContext> Function() initContext) {
       );
       await database.computePlayersRanks(quizId: quizId);
       player = await database.fsQuizPlayer(quizId, playerId).get(firestore);
-      expect(player.toMap(), {
+      expect(player.toMap()..remove(fsQuizPlayerModel.correctCount.name), {
         'username': 'u1',
         'avatar': 'v1',
         'score': 1,

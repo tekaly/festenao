@@ -57,9 +57,11 @@ player side being an app of its own.
   `cronCleanup()` (delete after 28 days, archive after a day), and the gd
   `createGdQuiz`/`txnPlayerWinRandomGoodie`. Register the models with
   `initQuizzBuilders()` (the database and handler do it).
-* Timing is derived, never stored per question: `QuizRunnerStateCache`
-  computes the question starts from the config (`preDelayMs`, then
-  `answerDelayMs` + `pauseDelayMs` per question), `QuizRunnerState` pairs it
+* Timing is derived, the question starts are never stored:
+  `QuizRunnerStateCache` computes them from the config (`preDelayMs`, then
+  `answerDelayMs` + `pauseDelayMs` per question; a question may have its own
+  `answerDelayMs`, read it with `getQuestionAnswerDurationMs(index)`, not
+  with the one of the quiz), `QuizRunnerState` pairs it
   with the status and `state.now(dateTime)` gives the `QuizPlayerStateNow`
   view: `isIdle`/`isPre`/`questionIndex`/`isPost`/`isDone`, the remaining
   and elapsed ms, and a `QuizProgressController` per step for the widgets.
@@ -107,6 +109,11 @@ player side being an app of its own.
   `isCorrectAnswer`/`FsQuiz.isQuestionCorrectAnswer` (exactly the correct
   ones, what the server scores). The question bank (`FsQuestion`) and the
   widgets below only do the single one.
+* A question may have its own `points` (`pointsOrDefault`, 1 without, never
+  negative). The `score` of a result (`FsQuizPlayer`) is the sum of the
+  points, `correctCount` the number of correct answers (absent from a result
+  scored before it existed); a gd quiz is won with every answer correct,
+  whatever the points.
 * A quiz (`FsQuiz`) and each of its questions (`CvQuizEncodedQuestion`) can
   have a `subtitle` (`CvLocalizedText`) and an `image` (`CvQuizImage`: an
   https `url`, `width` and `height` when known, a `credit`). Data only: the

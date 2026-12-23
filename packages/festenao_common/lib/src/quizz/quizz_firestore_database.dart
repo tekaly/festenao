@@ -180,15 +180,15 @@ class QuizzFirestoreDatabase {
     var quizId = quiz.id;
 
     var score = 0;
+    var correctCount = 0;
     var elapsedMs = 0;
     if (apiRequest.answers.isNotNull) {
       for (var answer in apiRequest.answers.v!) {
         // Correct?
-        if (quiz.isQuestionCorrectAnswer(
-          answer.questionId.v!,
-          answer.allAnswerIds,
-        )) {
-          score++;
+        var question = quiz.getQuestionOrNull(answer.questionId.v!);
+        if (question != null && question.isCorrectAnswer(answer.allAnswerIds)) {
+          score += question.pointsOrDefault;
+          correctCount++;
           elapsedMs += answer.elapsedMs.v!;
         }
       }
@@ -198,6 +198,7 @@ class QuizzFirestoreDatabase {
       ..username.fromCvField(apiRequest.username)
       ..avatar.fromCvField(apiRequest.avatar)
       ..score.v = score
+      ..correctCount.v = correctCount
       ..elapsedMs.v = elapsedMs;
     // Look for duplicate first
     var foundPlayer = await quizPlayerCollection

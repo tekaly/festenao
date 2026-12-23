@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../import.dart';
 import '../quizz_constant.dart';
 import '../quizz_encrypt.dart';
@@ -204,6 +206,17 @@ class CvQuizEncodedQuestion extends CvModelBase
   /// The picture shown with the question (optional).
   late final image = CvModelField<CvQuizImage>('image');
 
+  /// The time to answer this question (optional), instead of the one of the
+  /// quiz ([QuizConfigMixin.answerDelayMs]).
+  late final answerDelayMs = CvField<int>('answerDelayMs');
+
+  /// The points of a correct answer (optional), see [pointsOrDefault].
+  late final points = CvField<int>('points');
+
+  /// The points of a correct answer: 1 unless [points] says otherwise,
+  /// never negative.
+  int get pointsOrDefault => max(points.v ?? 1, 0);
+
   @override
   late final fields = [
     questionId,
@@ -212,6 +225,8 @@ class CvQuizEncodedQuestion extends CvModelBase
     type,
     subtitle,
     image,
+    answerDelayMs,
+    points,
   ];
 }
 
@@ -595,11 +610,12 @@ extension FsQuizExt on FsQuiz {
   /// True when [answerIds] are exactly the correct answers of the question
   /// [questionId], one or several; false for a question not in the quiz.
   bool isQuestionCorrectAnswer(String questionId, Iterable<String> answerIds) =>
-      questions.v
-          ?.where((question) => question.questionId.v == questionId)
-          .firstOrNull
-          ?.isCorrectAnswer(answerIds) ??
-      false;
+      getQuestionOrNull(questionId)?.isCorrectAnswer(answerIds) ?? false;
+
+  /// The question [questionId], null when it is not in the quiz.
+  CvQuizEncodedQuestion? getQuestionOrNull(String questionId) => questions.v
+      ?.where((question) => question.questionId.v == questionId)
+      .firstOrNull;
 }
 
 /// The default quiz config in `infos/quiz_config`.
@@ -620,8 +636,13 @@ class FsQuizPlayer extends CvFirestoreDocumentBase
   /// The player avatar.
   late final avatar = CvField<String>('avatar');
 
-  /// The score (correct answers count).
+  /// The score: the points of the correct answers, 1 each unless the
+  /// question says otherwise ([CvQuizEncodedQuestion.points]).
   late final score = CvField<int>('score');
+
+  /// The number of correct answers; absent from an older result, [score]
+  /// then.
+  late final correctCount = CvField<int>('correctCount');
 
   /// 0 unknown, 1 valid, -1 invalid, sorted on this field.
   late final validity = CvField<int>('validity');
@@ -644,6 +665,7 @@ class FsQuizPlayer extends CvFirestoreDocumentBase
     ...timedMixinFields,
     validity,
     localTimestamp,
+    correctCount,
   ];
 }
 

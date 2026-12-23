@@ -40,7 +40,8 @@ abstract class QuizRunnerStateCache {
   /// End of the pre step.
   int get preMsEnd => questionMsStarts.first;
 
-  /// The answer delay.
+  /// The answer delay of the questions without their own
+  /// ([getQuestionAnswerDurationMs]).
   int get answerDelayMs =>
       quiz.answerDelayMs.v ?? quizConfigAnswerDelayMsDefault;
 
@@ -66,16 +67,11 @@ abstract class QuizRunnerStateCache {
 
     var preDelayMs = quiz.preDelayMs.v ?? quizConfigPreDelayMsDefault;
 
-    var questionDurationMs = answerDelayMs + pauseDelayMs;
     var ms = preDelayMs;
     questionMsStarts.add(ms);
 
     for (var i = 0; i < questionCount; i++) {
-      if (i < questionCount - 1) {
-        ms += questionDurationMs;
-      } else {
-        ms += answerDelayMs;
-      }
+      ms += getQuestionAnswerDurationMs(i) + getQuestionPauseDurationMs(i);
       questionMsStarts.add(ms);
     }
   }
@@ -129,9 +125,11 @@ abstract class QuizRunnerStateCache {
     return null;
   }
 
-  /// The answer duration of a question.
+  /// The answer duration of a question: its own
+  /// ([CvQuizEncodedQuestion.answerDelayMs]) or the one of the quiz.
   int getQuestionAnswerDurationMs(int index) {
-    return answerDelayMs;
+    var ownDelayMs = quiz.questions.v?.elementAtOrNull(index)?.answerDelayMs.v;
+    return ownDelayMs != null && ownDelayMs > 0 ? ownDelayMs : answerDelayMs;
   }
 
   /// The pause duration after a question (none after the last one).
