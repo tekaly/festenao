@@ -14,12 +14,23 @@ Future<void> main() async {
   late FestenaoTestServerContext testContext;
   late FormServerHandler handler;
   var sheets = FormSheetServiceMemory();
+
+  /// The clock of the server, never the same time twice: a coarse one
+  /// (Windows) gives it to two reports in a row, whose order is then open.
+  var lastNow = DateTime.timestamp();
+  DateTime serverNow() {
+    var now = DateTime.timestamp();
+    var next = lastNow.add(const Duration(milliseconds: 1));
+    return lastNow = now.isBefore(next) ? next : now;
+  }
+
   setUpAll(() async {
     testContext = await initFestenaoTestServerContextAllMemory();
     var serverApp = testContext.serverApp!;
     handler = FormServerHandler.forProjectsServerApp(
       serverApp,
       sheetService: sheets,
+      now: serverNow,
     );
     serverApp.moduleApiHandlers.add(handler);
   });
