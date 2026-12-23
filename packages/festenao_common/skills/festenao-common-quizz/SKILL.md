@@ -107,6 +107,11 @@ player side being an app of its own.
   `isCorrectAnswer`/`FsQuiz.isQuestionCorrectAnswer` (exactly the correct
   ones, what the server scores). The question bank (`FsQuestion`) and the
   widgets below only do the single one.
+* A quiz (`FsQuiz`) and each of its questions (`CvQuizEncodedQuestion`) can
+  have a `subtitle` (`CvLocalizedText`) and an `image` (`CvQuizImage`: an
+  https `url`, `width` and `height` when known, a `credit`). Data only: the
+  screen loads it ahead (`precacheImage`) and keeps its place; the widgets
+  below ignore them.
 * The correct answers are encrypted with `quizzModelEncryptionCodec`, an
   app sets its own 32 characters password once with
   `quizzSetModelEncryptionPassword` before any quiz is created (changing it

@@ -13,6 +13,7 @@ void initQuizzFsBuilders() {
   // common
   cvAddConstructors([
     CvLocalizedText.new,
+    CvQuizImage.new,
     CvAnswer.new,
     CvQuestion.new,
     CvQuizEncodedQuestion.new,
@@ -41,6 +42,25 @@ class CvLocalizedText extends CvModelBase {
 
   @override
   late final fields = [en, fr];
+}
+
+/// A picture of a quiz or of one of its questions.
+class CvQuizImage extends CvModelBase {
+  /// The absolute url (https).
+  late final url = CvField<String>('url');
+
+  /// The width in pixels, when known: with [height], a screen keeps the right
+  /// place for it while it loads.
+  late final width = CvField<int>('width');
+
+  /// The height in pixels, when known.
+  late final height = CvField<int>('height');
+
+  /// Whose picture it is, to show with it (optional).
+  late final credit = CvField<String>('credit');
+
+  @override
+  late final fields = [url, width, height, credit];
 }
 
 /// A possible answer of a question.
@@ -177,12 +197,21 @@ class CvQuizEncodedQuestion extends CvModelBase
     with CvQuestionMixin, CvQuestionEncodedMixin {
   /// The question id.
   late final questionId = CvField<String>('id');
+
+  /// A second text under the question (optional).
+  late final subtitle = CvModelField<CvLocalizedText>('subtitle');
+
+  /// The picture shown with the question (optional).
+  late final image = CvModelField<CvQuizImage>('image');
+
   @override
   late final fields = [
     questionId,
     ...questionMixinFields,
     correctAnswerIdEnc,
     type,
+    subtitle,
+    image,
   ];
 }
 
@@ -498,6 +527,12 @@ class FsQuiz extends CvFirestoreDocumentBase
   /// The session id.
   late final sessionId = CvField<String>('sessionId');
 
+  /// A text under the title of the quiz (optional).
+  late final subtitle = CvModelField<CvLocalizedText>('subtitle');
+
+  /// The picture of the quiz (optional).
+  late final image = CvModelField<CvQuizImage>('image');
+
   /// True for a gd quiz.
   bool get isTypeGd => type.v == quizTypeGd;
 
@@ -530,6 +565,8 @@ class FsQuiz extends CvFirestoreDocumentBase
     ...quizConfigMixinFields,
     sessionId,
     type,
+    subtitle,
+    image,
   ];
 }
 

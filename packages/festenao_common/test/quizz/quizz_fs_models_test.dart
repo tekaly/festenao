@@ -60,18 +60,32 @@ void main() {
             'explanation': {'en': 'text_9', 'fr': 'text_10'},
             'correctAnswerIdEnc': 'text_11',
             'type': 'text_12',
+            'subtitle': {'en': 'text_13', 'fr': 'text_14'},
+            'image': {
+              'url': 'text_15',
+              'width': 16,
+              'height': 17,
+              'credit': 'text_18',
+            },
           },
         ],
-        'createdTimestamp': Timestamp(13, 0),
-        'preDelayMs': 14,
-        'answerDelayMs': 15,
-        'pauseDelayMs': 16,
-        'validationDelayMs': 17,
-        'questionCount': 18,
-        'questionWinningCount': 19,
-        'tags': ['text_20'],
-        'sessionId': 'text_21',
-        'type': 'text_22',
+        'createdTimestamp': Timestamp(19, 0),
+        'preDelayMs': 20,
+        'answerDelayMs': 21,
+        'pauseDelayMs': 22,
+        'validationDelayMs': 23,
+        'questionCount': 24,
+        'questionWinningCount': 25,
+        'tags': ['text_26'],
+        'sessionId': 'text_27',
+        'type': 'text_28',
+        'subtitle': {'en': 'text_29', 'fr': 'text_30'},
+        'image': {
+          'url': 'text_31',
+          'width': 32,
+          'height': 33,
+          'credit': 'text_34',
+        },
       });
       var quiz = FsQuiz()
         ..uid.v = '1'
@@ -105,6 +119,46 @@ void main() {
       fsQuiz = FsQuiz()..copyConfigFrom(fsQuizConfig);
       expect(fsQuiz.preDelayMs.v, 1);
       expect(fsQuiz.answerDelayMs.v, isNull);
+    });
+    test('FsQuiz subtitles and images', () {
+      var quiz = FsQuiz()
+        ..uid.v = '1'
+        ..subtitle.v = (CvLocalizedText()..en.v = 'Under the title')
+        ..image.v = (CvQuizImage()..url.v = 'https://example.com/quiz.jpg')
+        ..questions.v = [
+          CvQuizEncodedQuestion()
+            ..questionId.v = 'q1'
+            ..correctAnswerId.v = 'A'
+            ..subtitle.v = (CvLocalizedText()..en.v = 'Look closely')
+            ..image.v = (CvQuizImage()
+              ..url.v = 'https://example.com/q1.jpg'
+              ..width.v = 1200
+              ..height.v = 800
+              ..credit.v = 'Jane Doe'),
+          CvQuizEncodedQuestion()
+            ..questionId.v = 'q2'
+            ..correctAnswerId.v = 'B',
+        ]
+        ..createdTimestamp.v = Timestamp(1, 2);
+      var map = quiz.toMap();
+      expect(map['subtitle'], {'en': 'Under the title'});
+      expect(map['image'], {'url': 'https://example.com/quiz.jpg'});
+      var [first as Map, second as Map] = map['questions'] as List;
+      expect(first['subtitle'], {'en': 'Look closely'});
+      expect(first['image'], {
+        'url': 'https://example.com/q1.jpg',
+        'width': 1200,
+        'height': 800,
+        'credit': 'Jane Doe',
+      });
+      // Nothing more in a question without them.
+      expect(second.keys, unorderedEquals(['id', 'correctAnswerIdEnc']));
+
+      quiz = FsQuiz()..fromMap(map);
+      expect(quiz.toMap(), map);
+      expect(quiz.image.v!.url.v, 'https://example.com/quiz.jpg');
+      expect(quiz.questions.v!.first.image.v!.credit.v, 'Jane Doe');
+      expect(quiz.questions.v!.last.image.v, isNull);
     });
     test('FsQuiz several correct answers', () {
       var quiz = FsQuiz()
