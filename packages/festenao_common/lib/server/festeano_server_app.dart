@@ -111,16 +111,17 @@ class FestenaoServerApp extends TkAppCmsServerAppBase
         def,
   ];
 
-  /// Purges the deleted projects, the old invites, then the app users.
+  /// The apps whose projects the cron looks after ([onCronCommand]), each one
+  /// once: [app].
+  List<String> get cronApps => [app];
+
+  /// Purges the deleted projects and the old invites of each of [cronApps],
+  /// then the app users of [app]; whatever app the request names.
   ///
   /// One that fails does not stop the next ones: the first error is thrown
   /// once all are done, the next cron tries again.
   @override
   Future<ApiResult> onCronCommand(ApiRequest apiRequest) async {
-    var db = FestenaoFirestoreDatabase(
-      firebaseContext: firebaseContext,
-      flavorContext: appFlavorContext,
-    );
     (Object, StackTrace)? firstError;
     Future<void> step(String name, Future<void> Function() action) async {
       try {
@@ -132,17 +133,23 @@ class FestenaoServerApp extends TkAppCmsServerAppBase
       }
     }
 
-    await step(
-      'purge projects',
-      () => db.projectDb.purgeDeletedEntities(
-        beforePurge: (entityId) => onEntityPurge(
-          app: app,
-          entityType: db.projectDb.entityCollectionInfo.id,
-          entityId: entityId,
+    for (var cronApp in cronApps) {
+      var projectDb = FestenaoFirestoreDatabase(
+        firebaseContext: firebaseContext,
+        flavorContext: appFlavorContext.copyWithAppId(cronApp),
+      ).projectDb;
+      await step(
+        'purge projects of $cronApp',
+        () => projectDb.purgeDeletedEntities(
+          beforePurge: (entityId) => onEntityPurge(
+            app: cronApp,
+            entityType: projectDb.entityCollectionInfo.id,
+            entityId: entityId,
+          ),
         ),
-      ),
-    );
-    await step('delete old invites', db.projectDb.deleteOldInvites);
+      );
+      await step('delete old invites of $cronApp', projectDb.deleteOldInvites);
+    }
     await step('purge app users', cronPurgeAppUsers);
     if (firstError case (var error, var stackTrace)) {
       Error.throwWithStackTrace(error, stackTrace);

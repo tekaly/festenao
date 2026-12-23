@@ -84,7 +84,8 @@ class FestenaoProjectsServerApp extends FestenaoServerApp {
   /// Serves the projects of [app] (`app/<app>/project`, its own app admins)
   /// for the requests naming it, with [options] (a create limit, see
   /// [FestenaoEntityHandlerOptions.createLimit]): at start. [app] may be the
-  /// server's own, its handler then replacing [projectHandler].
+  /// server's own, its handler then replacing [projectHandler]. The cron
+  /// purges its deleted projects too ([cronApps]).
   FestenaoEntityHandler<FsProject> addAppProjectHandler(
     String app, {
     FestenaoEntityHandlerOptions options = const FestenaoEntityHandlerOptions(),
@@ -104,6 +105,11 @@ class FestenaoProjectsServerApp extends FestenaoServerApp {
   @override
   List<String> get infoApps =>
       {app, for (var handler in _appProjectHandlers) ?handler.appId}.toList();
+
+  /// Every app served ([infoApps]): the projects of [addAppProjectHandler]
+  /// are purged as the ones of [app].
+  @override
+  List<String> get cronApps => infoApps;
 
   /// Quizz handler, the quizz data of a project living at
   /// `app/<app>/project/<projectId>/data/<dataId>`.

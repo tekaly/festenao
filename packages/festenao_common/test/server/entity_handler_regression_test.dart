@@ -23,6 +23,10 @@ class _PurgeHandler implements FestenaoApiHandler, FestenaoEntityPurgeHandler {
   /// The entity that fails, whatever [failing].
   String? failingId;
 
+  /// The projects of an app, [projectDb] when null.
+  TkCmsFirestoreDatabaseServiceEntityAccess<FsProject> Function(String app)?
+  projectDbOf;
+
   _PurgeHandler(this.projectDb);
 
   @override
@@ -37,6 +41,7 @@ class _PurgeHandler implements FestenaoApiHandler, FestenaoEntityPurgeHandler {
     if (failing || entityId == failingId) {
       throw StateError('failing');
     }
+    var projectDb = projectDbOf?.call(app) ?? this.projectDb;
     var entity = await projectDb.fsEntityRef(entityId).get(projectDb.firestore);
     expect(entity.exists, isTrue);
     purged.add('$app/$entityType/$entityId');
@@ -525,6 +530,72 @@ void main() {
     purge.failingId = null;
     await serverApp.onCronCommand(ApiRequest(command: 'cron'));
     expect(await exists(failing), isFalse);
+  }, timeout: _timeout);
+
+  test('the cron: the projects of the other apps served too', () async {
+    var firestore = context.fsDatabase.firestore;
+    var app = context.fsDatabase.app;
+    var projectDb = context.fsDatabase.projectDb;
+    var purge = _PurgeHandler(projectDb);
+    serverApp.moduleApiHandlers.add(purge);
+    addTearDown(() => serverApp.moduleApiHandlers.remove(purge));
+    expect(serverApp.cronApps, containsAll([app, _limitedApp]));
+    expect(serverApp.cronApps.toSet(), hasLength(serverApp.cronApps.length));
+
+    /// A project of [projectApp] deleted [days] days ago.
+    Future<String> createDeleted(String projectApp, int days) async {
+      var db = context.fsDatabase.copyWithAppId(projectApp).projectDb;
+      var id = await db.createEntity(
+        userId: 'cron_apps_owner',
+        entity: FsProject()..name.v = projectApp,
+      );
+      await db
+          .fsEntityRef(id)
+          .update(
+            firestore,
+            FsProject()
+              ..deleted.v = true
+              ..deletedTimestamp.v = Timestamp.fromDateTime(
+                DateTime.now().subtract(Duration(days: days)),
+              ),
+          );
+      return id;
+    }
+
+    Future<bool> exists(String projectApp, String id) async =>
+        (await context.fsDatabase
+                .copyWithAppId(projectApp)
+                .projectDb
+                .fsEntityRef(id)
+                .get(firestore))
+            .exists;
+
+    // One of the app itself fails: the other apps are done all the same.
+    var failing = await createDeleted(app, 50);
+    var other = await createDeleted(_limitedApp, 40);
+    var recent = await createDeleted(_limitedApp, 0);
+    const notServed = 'cron_not_served_app';
+    var foreign = await createDeleted(notServed, 40);
+    purge.failingId = failing;
+    // The project is told with its own app.
+    purge.projectDbOf = (purgedApp) =>
+        context.fsDatabase.copyWithAppId(purgedApp).projectDb;
+    await expectLater(
+      serverApp.onCronCommand(ApiRequest(command: 'cron')),
+      throwsStateError,
+    );
+    expect(purge.purged, ['$_limitedApp/project/$other']);
+    expect(await exists(_limitedApp, other), isFalse);
+    expect(await exists(_limitedApp, recent), isTrue);
+    expect(await exists(app, failing), isTrue);
+
+    // An app not served is never touched, even named by the request.
+    purge.failingId = null;
+    await serverApp.onCronCommand(
+      ApiRequest(command: 'cron')..app.v = notServed,
+    );
+    expect(await exists(app, failing), isFalse);
+    expect(await exists(notServed, foreign), isTrue);
   }, timeout: _timeout);
 
   test('an access from before the accounts were stored in them', () async {
