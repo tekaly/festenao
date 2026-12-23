@@ -650,11 +650,17 @@ void main() {
       'purged@test.local',
     );
     var db = databaseOf(_limitedApp);
+    // Purged without its server, or by one from before it took the address
+    // back: the address and the place stay.
+    Future<void> purgeAlone(String projectId) async {
+      await client.deleteEntity(entityId: projectId);
+      await db.projectDb.purgeEntity(projectId);
+    }
+
     Future<String> claimedThenPurged(String slug) async {
       var projectId = await create('Purge $slug');
       await planClient.claimProjectSlug(projectId: projectId, slug: slug);
-      await client.deleteEntity(entityId: projectId);
-      await client.purgeEntity(entityId: projectId);
+      await purgeAlone(projectId);
       return projectId;
     }
 
@@ -673,8 +679,7 @@ void main() {
       (await userPlanHandler.usageOf(_limitedApp, userId)).slugProjects.v,
       [next],
     );
-    await client.deleteEntity(entityId: next);
-    await client.purgeEntity(entityId: next);
+    await purgeAlone(next);
 
     // The same address, by someone else.
     await festenaoLocalAuthSignInVerified(context, 'purged.other@test.local');
@@ -712,6 +717,69 @@ void main() {
       isNull,
     );
   });
+
+  test(
+    'the site plan: a purge gives the addresses and the place back',
+    () async {
+      var userId = await festenaoLocalAuthSignInVerified(
+        context,
+        'purge.address@test.local',
+      );
+      var db = databaseOf(_limitedApp);
+      var projectId = await create('Purge adresse');
+      await planClient.claimProjectSlug(
+        projectId: projectId,
+        slug: 'adresse-1',
+      );
+      // Its old address is an alias.
+      await planClient.claimProjectSlug(
+        projectId: projectId,
+        slug: 'adresse-2',
+      );
+      expect(await db.resolveProjectSlug('adresse-1'), projectId);
+      var kept = await festenaoLocalAuthSignInVerified(
+        context,
+        'purge.kept@test.local',
+      );
+      var other = await create('Purge gardée');
+      await planClient.claimProjectSlug(projectId: other, slug: 'adresse-3');
+
+      // Deleted only: it may come back, with its addresses.
+      await festenaoLocalAuthSignInVerified(
+        context,
+        'purge.address@test.local',
+      );
+      await client.deleteEntity(entityId: projectId);
+      expect(await db.resolveProjectSlug('adresse-2'), projectId);
+
+      // Another type of entity of the same id, an app not served: nothing.
+      await userPlanHandler.onEntityPurge(
+        app: _limitedApp,
+        entityType: 'other',
+        entityId: projectId,
+      );
+      await userPlanHandler.onEntityPurge(
+        app: 'not_served_app',
+        entityType: festenaoProjectSlugEntityType,
+        entityId: projectId,
+      );
+      expect(await db.resolveProjectSlug('adresse-2'), projectId);
+
+      await client.purgeEntity(entityId: projectId);
+      expect(await db.resolveProjectSlug('adresse-1'), isNull);
+      expect(await db.resolveProjectSlug('adresse-2'), isNull);
+      expect(
+        (await userPlanHandler.usageOf(_limitedApp, userId)).slugProjects.v,
+        isNull,
+      );
+      // The others keep theirs.
+      expect(await db.resolveProjectSlug('adresse-3'), other);
+      expect(
+        (await userPlanHandler.usageOf(_limitedApp, kept)).slugProjects.v,
+        [other],
+      );
+    },
+  );
 
   test('the site plan: a document deleted by a writer, not a purge', () async {
     await festenaoLocalAuthSignInVerified(context, 'deleted.doc@test.local');

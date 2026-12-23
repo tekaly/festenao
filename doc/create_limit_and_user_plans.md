@@ -137,8 +137,11 @@ shows the limit on `resource-exhausted`.
   rules let write the slug registry (the `slug` role) is not counted, and a
   server serving public sites trusts a counted project only (its holder
   document), never the registry alone.
-- A project deleted with a slug keeps it, and its place, until released:
-  nothing releases the slugs of a deleted project yet.
+- A project deleted with a slug keeps it, and its place, until it is purged
+  (a day later, by the cron): the handler then takes them back
+  (`FestenaoUserPlanHandler.onEntityPurge`). A project purged without its
+  server keeps them until released, or until its holder or someone asking the
+  address claims.
 - A blocked user keeps the direct Firestore access the rules give them; the
   server commands only are refused. Disabling the auth account would block
   them in every app of the Firebase project.

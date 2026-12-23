@@ -6,6 +6,8 @@ import 'package:festenao_common/slug/slug.dart';
 import 'package:festenao_common/slug/slug_registry.dart';
 import 'package:tkcms_common/tkcms_server.dart';
 
+import 'festenao_entity_purge.dart';
+
 /// The users' plans of the apps a server serves (`app/<app>/user_plan`):
 /// their create limits by entity type (read by the entity handlers with a
 /// create limit), whether they are blocked, and their site plan (paid or
@@ -17,14 +19,18 @@ import 'package:tkcms_common/tkcms_server.dart';
 /// [festenaoUserPlanClaimProjectSlugCommand] are counted in a server-only
 /// usage record (`app/<app>/user_usage`), in the transaction that claims
 /// the slug: a client cannot change the count, two claims at once cannot
-/// both pass the limit.
+/// both pass the limit. A project purged gives its addresses and its place
+/// back ([onEntityPurge]).
 ///
 /// [requireNotBlocked] refuses the commands of a blocked user: a server calls
 /// it first in its `onCommand` (the festenao projects server app does once
 /// its `userPlanHandler` is set). It costs one read per command of a signed
 /// in user.
 class FestenaoUserPlanHandler
-    implements FestenaoApiHandler, ApiCommandCatalogProvider {
+    implements
+        FestenaoApiHandler,
+        ApiCommandCatalogProvider,
+        FestenaoEntityPurgeHandler {
   /// The apps whose plans it serves (`app/<app>`): a request names its app
   /// (the api service's), the first one when it names none.
   final List<String> apps;
@@ -567,6 +573,22 @@ class FestenaoUserPlanHandler
     required String app,
     required String projectId,
   }) => _releaseProjectSlug(app: app, projectId: projectId);
+
+  /// Takes the public addresses of a project about to be purged back
+  /// ([releaseProjectSlug]): nobody could any more once it is gone, but the
+  /// holder of its place. Nothing without a [database].
+  @override
+  Future<void> onEntityPurge({
+    required String app,
+    required String entityType,
+    required String entityId,
+  }) async {
+    if (database != null &&
+        apps.contains(app) &&
+        entityType == festenaoProjectSlugEntityType) {
+      await releaseProjectSlug(app: app, projectId: entityId);
+    }
+  }
 
   /// [releaseProjectSlug]; [purgedOnly], nothing when the project exists.
   Future<List<String>> _releaseProjectSlug({
