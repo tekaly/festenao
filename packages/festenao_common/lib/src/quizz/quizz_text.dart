@@ -44,32 +44,53 @@ String? quizzNonEmptyTrimmed(String? value) {
   return stringNonEmpty(value?.trim());
 }
 
+/// The languages of a [CvLocalizedText], in the order a missing one falls
+/// back to.
+const quizzLanguageCodes = ['en', 'fr', 'es', 'de'];
+
 /// Localized text helpers.
 extension CvLocalizedTextExt on CvLocalizedText {
+  /// The field of a language ([quizzLanguageCodes]), null for another one.
+  CvField<String>? fieldForLanguageCode(String? languageCode) =>
+      switch (languageCode) {
+        'en' => en,
+        'fr' => fr,
+        'es' => es,
+        'de' => de,
+        _ => null,
+      };
+
+  /// The languages it has a text in, in the order of [quizzLanguageCodes].
+  List<String> get languageCodes => [
+    for (var languageCode in quizzLanguageCodes)
+      if (quizzNonEmptyTrimmed(fieldForLanguageCode(languageCode)?.v) != null)
+        languageCode,
+  ];
+
   /// The french text, null if empty.
   String? get frText => quizzNonEmptyTrimmed(fr.v);
 
   /// The english text, null if empty.
   String? get enText => quizzNonEmptyTrimmed(en.v);
 
-  /// The english text, or the french one.
-  String? get defaultText => enText ?? frText;
-
-  /// The text for a language code (`en`, `fr`), falling back to
-  /// [defaultText].
-  String? textForLanguageCode(String? languageCode) {
-    switch (languageCode) {
-      case 'fr':
-        return frText ?? enText;
-      case 'en':
-        return enText ?? frText;
-      default:
-        return defaultText;
+  /// The text of the first language it has: the english one, or the french
+  /// one...
+  String? get defaultText {
+    for (var languageCode in quizzLanguageCodes) {
+      var text = quizzNonEmptyTrimmed(fieldForLanguageCode(languageCode)?.v);
+      if (text != null) {
+        return text;
+      }
     }
+    return null;
   }
+
+  /// The text for a language code ([quizzLanguageCodes]), falling back to
+  /// [defaultText].
+  String? textForLanguageCode(String? languageCode) =>
+      quizzNonEmptyTrimmed(fieldForLanguageCode(languageCode)?.v) ??
+      defaultText;
 
   /// True if at least one language is set.
-  bool isValid() {
-    return frText != null || enText != null;
-  }
+  bool isValid() => defaultText != null;
 }

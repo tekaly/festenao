@@ -114,6 +114,10 @@ player side being an app of its own.
   points, `correctCount` the number of correct answers (absent from a result
   scored before it existed); a gd quiz is won with every answer correct,
   whatever the points.
+* Every text is a `CvLocalizedText`, in one language or more (`en`, `fr`,
+  `es`, `de`: `quizzLanguageCodes`). Read it with
+  `textForLanguageCode(languageCode)`: the first one it has when the language
+  is missing. A quiz may have a `title`.
 * A quiz (`FsQuiz`) and each of its questions (`CvQuizEncodedQuestion`) can
   have a `subtitle` (`CvLocalizedText`) and an `image` (`CvQuizImage`: an
   https `url`, `width` and `height` when known, a `credit`). Data only: the

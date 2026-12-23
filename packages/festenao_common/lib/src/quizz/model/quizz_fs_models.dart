@@ -34,7 +34,8 @@ void initQuizzFsBuilders() {
   ]);
 }
 
-/// A text in english and french.
+/// A text in one language or more, read with
+/// `CvLocalizedTextExt.textForLanguageCode`.
 class CvLocalizedText extends CvModelBase {
   /// English.
   late final en = CvField<String>('en');
@@ -42,8 +43,14 @@ class CvLocalizedText extends CvModelBase {
   /// French.
   late final fr = CvField<String>('fr');
 
+  /// Spanish.
+  late final es = CvField<String>('es');
+
+  /// German.
+  late final de = CvField<String>('de');
+
   @override
-  late final fields = [en, fr];
+  late final fields = [en, fr, es, de];
 }
 
 /// A picture of a quiz or of one of its questions.
@@ -542,6 +549,9 @@ class FsQuiz extends CvFirestoreDocumentBase
   /// The session id.
   late final sessionId = CvField<String>('sessionId');
 
+  /// The title (optional).
+  late final title = CvModelField<CvLocalizedText>('title');
+
   /// A text under the title of the quiz (optional).
   late final subtitle = CvModelField<CvLocalizedText>('subtitle');
 
@@ -580,6 +590,7 @@ class FsQuiz extends CvFirestoreDocumentBase
     ...quizConfigMixinFields,
     sessionId,
     type,
+    title,
     subtitle,
     image,
   ];

@@ -10,17 +10,32 @@ void main() {
   group('quizz fs_models', () {
     test('FsQuestion', () {
       expect((FsQuestion()..fillModel(fillOptions)).toMap(), {
-        'text': {'en': 'text_1', 'fr': 'text_2'},
+        'text': {
+          'en': 'text_1',
+          'fr': 'text_2',
+          'es': 'text_3',
+          'de': 'text_4',
+        },
         'answers': [
           {
-            'id': 'text_3',
-            'text': {'en': 'text_4', 'fr': 'text_5'},
+            'id': 'text_5',
+            'text': {
+              'en': 'text_6',
+              'fr': 'text_7',
+              'es': 'text_8',
+              'de': 'text_9',
+            },
           },
         ],
-        'tags': ['text_6'],
-        'explanation': {'en': 'text_7', 'fr': 'text_8'},
-        'correctAnswerId': 'text_9',
-        'lastPlayedTimestamp': Timestamp(10, 0),
+        'tags': ['text_10'],
+        'explanation': {
+          'en': 'text_11',
+          'fr': 'text_12',
+          'es': 'text_13',
+          'de': 'text_14',
+        },
+        'correctAnswerId': 'text_15',
+        'lastPlayedTimestamp': Timestamp(16, 0),
         'disabled': false,
       });
     });
@@ -49,44 +64,75 @@ void main() {
         'questions': [
           {
             'id': 'text_2',
-            'text': {'en': 'text_3', 'fr': 'text_4'},
+            'text': {
+              'en': 'text_3',
+              'fr': 'text_4',
+              'es': 'text_5',
+              'de': 'text_6',
+            },
             'answers': [
               {
-                'id': 'text_5',
-                'text': {'en': 'text_6', 'fr': 'text_7'},
+                'id': 'text_7',
+                'text': {
+                  'en': 'text_8',
+                  'fr': 'text_9',
+                  'es': 'text_10',
+                  'de': 'text_11',
+                },
               },
             ],
-            'tags': ['text_8'],
-            'explanation': {'en': 'text_9', 'fr': 'text_10'},
-            'correctAnswerIdEnc': 'text_11',
-            'type': 'text_12',
-            'subtitle': {'en': 'text_13', 'fr': 'text_14'},
-            'image': {
-              'url': 'text_15',
-              'width': 16,
-              'height': 17,
-              'credit': 'text_18',
+            'tags': ['text_12'],
+            'explanation': {
+              'en': 'text_13',
+              'fr': 'text_14',
+              'es': 'text_15',
+              'de': 'text_16',
             },
-            'answerDelayMs': 19,
-            'points': 20,
+            'correctAnswerIdEnc': 'text_17',
+            'type': 'text_18',
+            'subtitle': {
+              'en': 'text_19',
+              'fr': 'text_20',
+              'es': 'text_21',
+              'de': 'text_22',
+            },
+            'image': {
+              'url': 'text_23',
+              'width': 24,
+              'height': 25,
+              'credit': 'text_26',
+            },
+            'answerDelayMs': 27,
+            'points': 28,
           },
         ],
-        'createdTimestamp': Timestamp(21, 0),
-        'preDelayMs': 22,
-        'answerDelayMs': 23,
-        'pauseDelayMs': 24,
-        'validationDelayMs': 25,
-        'questionCount': 26,
-        'questionWinningCount': 27,
-        'tags': ['text_28'],
-        'sessionId': 'text_29',
-        'type': 'text_30',
-        'subtitle': {'en': 'text_31', 'fr': 'text_32'},
+        'createdTimestamp': Timestamp(29, 0),
+        'preDelayMs': 30,
+        'answerDelayMs': 31,
+        'pauseDelayMs': 32,
+        'validationDelayMs': 33,
+        'questionCount': 34,
+        'questionWinningCount': 35,
+        'tags': ['text_36'],
+        'sessionId': 'text_37',
+        'type': 'text_38',
+        'title': {
+          'en': 'text_39',
+          'fr': 'text_40',
+          'es': 'text_41',
+          'de': 'text_42',
+        },
+        'subtitle': {
+          'en': 'text_43',
+          'fr': 'text_44',
+          'es': 'text_45',
+          'de': 'text_46',
+        },
         'image': {
-          'url': 'text_33',
-          'width': 34,
-          'height': 35,
-          'credit': 'text_36',
+          'url': 'text_47',
+          'width': 48,
+          'height': 49,
+          'credit': 'text_50',
         },
       });
       var quiz = FsQuiz()
@@ -125,6 +171,9 @@ void main() {
     test('FsQuiz subtitles and images', () {
       var quiz = FsQuiz()
         ..uid.v = '1'
+        ..title.v = (CvLocalizedText()
+          ..en.v = 'Title'
+          ..fr.v = 'Titre')
         ..subtitle.v = (CvLocalizedText()..en.v = 'Under the title')
         ..image.v = (CvQuizImage()..url.v = 'https://example.com/quiz.jpg')
         ..questions.v = [
@@ -143,6 +192,7 @@ void main() {
         ]
         ..createdTimestamp.v = Timestamp(1, 2);
       var map = quiz.toMap();
+      expect(map['title'], {'en': 'Title', 'fr': 'Titre'});
       expect(map['subtitle'], {'en': 'Under the title'});
       expect(map['image'], {'url': 'https://example.com/quiz.jpg'});
       var [first as Map, second as Map] = map['questions'] as List;
@@ -275,6 +325,31 @@ void main() {
       expect(text.defaultText, 'fr');
       expect(text.textForLanguageCode('en'), 'fr');
       expect(text.isValid(), isTrue);
+      expect(text.languageCodes, ['fr']);
+
+      text
+        ..en.v = 'en'
+        ..de.v = 'de';
+      expect(text.toMap(), {'en': 'en', 'fr': ' fr ', 'de': 'de'});
+      expect(text.languageCodes, ['en', 'fr', 'de']);
+      for (var (languageCode, expected) in [
+        ('en', 'en'),
+        ('fr', 'fr'),
+        ('de', 'de'),
+        ('es', 'en'),
+        ('it', 'en'),
+        (null, 'en'),
+      ]) {
+        expect(text.textForLanguageCode(languageCode), expected);
+      }
+      expect(text.fieldForLanguageCode('it'), isNull);
+
+      text = CvLocalizedText()..es.v = 'es';
+      expect(text.defaultText, 'es');
+      expect(text.textForLanguageCode('fr'), 'es');
+      expect(text.isValid(), isTrue);
+      expect(CvLocalizedText().isValid(), isFalse);
+      expect(CvLocalizedText().textForLanguageCode('en'), isNull);
     });
   });
 }
