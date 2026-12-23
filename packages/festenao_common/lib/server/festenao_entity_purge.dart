@@ -7,7 +7,8 @@ abstract interface class FestenaoEntityPurgeHandler {
   /// [app], which is about to be purged: it is marked deleted, its document
   /// is still there. Does nothing for an app or an entity it does not know.
   ///
-  /// The purge stops when it throws, and the next one calls it again.
+  /// The entity is not purged when it throws, the next purge calls it again
+  /// (the cron goes on with the other entities).
   Future<void> onEntityPurge({
     required String app,
     required String entityType,

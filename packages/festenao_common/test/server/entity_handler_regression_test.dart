@@ -20,6 +20,9 @@ class _PurgeHandler implements FestenaoApiHandler, FestenaoEntityPurgeHandler {
   final purged = <String>[];
   var failing = false;
 
+  /// The entity that fails, whatever [failing].
+  String? failingId;
+
   _PurgeHandler(this.projectDb);
 
   @override
@@ -31,7 +34,7 @@ class _PurgeHandler implements FestenaoApiHandler, FestenaoEntityPurgeHandler {
     required String entityType,
     required String entityId,
   }) async {
-    if (failing) {
+    if (failing || entityId == failingId) {
       throw StateError('failing');
     }
     var entity = await projectDb.fsEntityRef(entityId).get(projectDb.firestore);
@@ -454,7 +457,7 @@ void main() {
           DateTime.now().subtract(const Duration(days: 40)),
         ),
     );
-    // One that fails stops the purge, done by the next one.
+    // One that fails is not purged, it is by the next cron.
     purge.failing = true;
     try {
       await serverApp.onCronCommand(ApiRequest(command: 'cron'));
@@ -464,6 +467,64 @@ void main() {
     await serverApp.onCronCommand(ApiRequest(command: 'cron'));
     expect(purge.purged, ['$app/project/$first', '$app/project/$second']);
     expect((await ref.get(firestore)).exists, isFalse);
+  }, timeout: _timeout);
+
+  test('the cron: a project that fails does not stop the rest', () async {
+    var firestore = context.fsDatabase.firestore;
+    var projectDb = context.fsDatabase.projectDb;
+    var purge = _PurgeHandler(projectDb);
+    serverApp.moduleApiHandlers.add(purge);
+    addTearDown(() => serverApp.moduleApiHandlers.remove(purge));
+    await festenaoLocalAuthSignInVerified(context, 'cron.owner@test.local');
+
+    /// A project deleted [days] days ago, the oldest purged first.
+    Future<String> createDeleted(String name, int days) async {
+      var id = await create(name);
+      await client.deleteEntity(entityId: id);
+      await projectDb
+          .fsEntityRef(id)
+          .update(
+            firestore,
+            FsProject()
+              ..deletedTimestamp.v = Timestamp.fromDateTime(
+                DateTime.now().subtract(Duration(days: days)),
+              ),
+          );
+      return id;
+    }
+
+    Future<bool> exists(String id) async =>
+        (await projectDb.fsEntityRef(id).get(firestore)).exists;
+
+    // An invite long expired, to a project still there.
+    var alive = await create('Alive');
+    var inviteId = await client.createEntityInvite(
+      entityId: alive,
+      fsUserAccess: TkCmsFsUserAccess()..read.v = true,
+    );
+    var inviteRef = projectDb.fsInviteIdRef(inviteId);
+    await inviteRef.raw(firestore).update({
+      tkCmsFsInviteIdModel.timestamp.name: Timestamp.fromMillisecondsSinceEpoch(
+        1000,
+      ),
+    });
+
+    var failing = await createDeleted('Failing', 50);
+    var next = await createDeleted('Next', 40);
+    purge.failingId = failing;
+    await expectLater(
+      serverApp.onCronCommand(ApiRequest(command: 'cron')),
+      throwsStateError,
+      reason: 'the failure is still told',
+    );
+    expect(await exists(failing), isTrue);
+    expect(await exists(next), isFalse);
+    expect((await inviteRef.get(firestore)).exists, isFalse);
+    expect(await exists(alive), isTrue);
+
+    purge.failingId = null;
+    await serverApp.onCronCommand(ApiRequest(command: 'cron'));
+    expect(await exists(failing), isFalse);
   }, timeout: _timeout);
 
   test('an access from before the accounts were stored in them', () async {

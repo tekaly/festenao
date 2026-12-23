@@ -111,21 +111,42 @@ class FestenaoServerApp extends TkAppCmsServerAppBase
         def,
   ];
 
+  /// Purges the deleted projects, the old invites, then the app users.
+  ///
+  /// One that fails does not stop the next ones: the first error is thrown
+  /// once all are done, the next cron tries again.
   @override
   Future<ApiResult> onCronCommand(ApiRequest apiRequest) async {
     var db = FestenaoFirestoreDatabase(
       firebaseContext: firebaseContext,
       flavorContext: appFlavorContext,
     );
-    await db.projectDb.purgeDeletedEntities(
-      beforePurge: (entityId) => onEntityPurge(
-        app: app,
-        entityType: db.projectDb.entityCollectionInfo.id,
-        entityId: entityId,
+    (Object, StackTrace)? firstError;
+    Future<void> step(String name, Future<void> Function() action) async {
+      try {
+        await action();
+      } catch (e, st) {
+        // ignore: avoid_print
+        print('CRON $name error $e');
+        firstError ??= (e, st);
+      }
+    }
+
+    await step(
+      'purge projects',
+      () => db.projectDb.purgeDeletedEntities(
+        beforePurge: (entityId) => onEntityPurge(
+          app: app,
+          entityType: db.projectDb.entityCollectionInfo.id,
+          entityId: entityId,
+        ),
       ),
     );
-    await db.projectDb.deleteOldInvites();
-    await cronPurgeAppUsers();
+    await step('delete old invites', db.projectDb.deleteOldInvites);
+    await step('purge app users', cronPurgeAppUsers);
+    if (firstError case (var error, var stackTrace)) {
+      Error.throwWithStackTrace(error, stackTrace);
+    }
     return ApiEmpty();
   }
 
